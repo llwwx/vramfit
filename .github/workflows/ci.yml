@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  lint-and-test:
+    name: ${{ matrix.os }} / Python ${{ matrix.python-version }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Sync dependencies (dev extras)
+        run: uv sync --extra dev
+
+      - name: Lint with ruff
+        run: uv run ruff check src tests scripts
+
+      - name: Run pytest suite (including Hypothesis property tests)
+        run: uv run pytest -v
+
+      - name: Smoke-test CLI entry point
+        run: |
+          uv run vramfit --version
+          uv run vramfit matrix --vram 16 --no-color
+          uv run vramfit qwen2.5-7b --method qlora --grad-checkpointing --chunked-ce --vram 16 --export llamafactory --quiet
+
+  build-package:
+    name: Build sdist & wheel
+    runs-on: ubuntu-latest
+    needs: lint-and-test
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+        with:
+          python-version: "3.12"
+
+      - name: Build wheel and sdist
+        run: uv build
+
+      - name: Verify zero runtime dependencies in wheel metadata
+        run: |
+          uv run python -c "
+          import glob, zipfile
+          whl = glob.glob('dist/*.whl')[0]
+          with zipfile.ZipFile(whl) as zf:
+              meta = [n for n in zf.namelist() if n.endswith('METADATA')][0]
+              text = zf.read(meta).decode('utf-8')
+              assert 'Requires-Dist:' not in text or all('extra ==' in ln for ln in text.splitlines() if ln.startswith('Requires-Dist:')), text
+          print('Verified zero runtime dependencies in', whl)
+          "
