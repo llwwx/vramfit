@@ -1,59 +1,39 @@
-<div align="center">
+# vramfit · 训练显存估算器
 
-# `vramfit`
+**训练前估算显存，定位 OOM 风险并比较省显存配置。**
 
-**1 秒启动、零权重下载、零外部依赖的 LLM / VLM / 视觉微调显存估算器、硬件适配矩阵与 OOM 诊断工具。**
-
-[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab.svg)](https://www.python.org/downloads/)
-[![Zero Dependencies](https://img.shields.io/badge/dependencies-0%20runtime-238636.svg)](pyproject.toml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![CI](https://github.com/llwwx/vramfit/actions/workflows/ci.yml/badge.svg)](https://github.com/llwwx/vramfit/actions/workflows/ci.yml)
+[![CI](https://github.com/llwwx/vramfit/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/llwwx/vramfit/actions/workflows/ci.yml)
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-238636)](LICENSE)
+[![Runtime](https://img.shields.io/badge/Runtime-stdlib-only-0A7E8C)](pyproject.toml)
 
 [English](README.md) · **简体中文**
 
-<br/>
+从 LLM、VLM 到视觉与高光谱模型，vramfit 用解析内存模型分解权重、梯度、优化器、激活与词表 Logits 的峰值显存。不下载模型权重，不需要 PyTorch 或真实 GPU；远程模型仅在需要时获取配置。
 
-<img src="assets/terminal-demo.svg" alt="vramfit 终端演示：硬件适配矩阵与 OOM 处方引擎" width="100%"/>
+- 硬件适配矩阵：比较模型、显存预算与上下文长度。
+- 支持 Full / LoRA / QLoRA / DPO，计算多卡 ZeRO 分片和视觉输入开销。
+- 给出可检查的缓解方案、JSON 输出及训练工具配置导出。
 
-</div>
+<p align="center"><img src="assets/terminal-demo.svg" alt="Actual vramfit terminal demonstration" width="860"></p>
+## 安装与快速验证
 
----
+~~~bash
+git clone https://github.com/llwwx/vramfit.git
+cd vramfit
+python -m pip install .
+~~~
 
-## 为什么选择 `vramfit`？
+~~~bash
+vramfit qwen2.5-7b -m qlora --ckpt --vram 16 --offline --no-color
+vramfit matrix --vram 24 --category llm --offline
+~~~
 
-市面上大多数工具（如 `llmfit` 或 KV-Cache 计算器）只关心**推理显存**。而**训练与微调的 OOM 根因完全不同**：优化器状态、FP32 主权重、梯度缓存、Eager Attention 平方级膨胀、大词表交叉熵 Logits 显存尖峰、DPO 参考模型副本，以及高分辨率/高光谱视觉 Patch 立方体。
-
-`vramfit` 在 **5 毫秒内**回答核心问题：**“这套微调配置会不会 OOM？打开哪些参数刚好能塞进我的显卡？”**——且**零第三方运行时依赖**、**零权重下载**。
-
-- **零依赖、瞬时启动**：纯 Python 3.10+ 标准库实现，不依赖 `torch`、`transformers`、`safetensors` 或 `rich`。可在登录节点、本地笔记本或 CI 流水线中用 `uvx vramfit` / `pipx run vramfit` 秒开。
-- **零权重下载**：支持 **29 个内置主流预设**、裸参数规模估算（`7b`、`1.5b`、`350m`）、本地 `config.json`，以及 HuggingFace Hub `config.json` 轻量拉取（2.5s 超时、本地缓存 `~/.cache/vramfit/configs/`，原生支持 `HF_ENDPOINT` 国内镜像与 `HF_TOKEN`）。
-- **大词表 FP32 Logits 尖峰与 `--chunked-ce`（Liger-Kernel）**：单独拆分展示 `Vocab Logits Peak` `(B, S, V)` 显存尖峰——以 Qwen2.5（`vocab=152,064`, `B=4, S=4096`）为例，标准 Cross-Entropy 会产生约 **13.9 GB** 瞬时尖峰；开启 `--chunked-ce` 后可无损压缩 **>95%**。
-- **DPO 参考模型 vs PEFT 适配器共享**：精确区分 **Full DPO**（需额外冻结参考模型副本 + 2× 激活批次）与 **DPO-LoRA / DPO-QLoRA**（TRL 通过关闭适配器共享基座权重，参考模型额外显存为 0）。
-- **多模态 VLM 与遥感高光谱视觉建模**：支持 `--image-size`、`--patch-size` 与 `--in-channels`（如 13 波段 Sentinel-2 或 100+ 波段高光谱 HSI 立方体），动态精确计算 Conv2d Patch Embedding 参数/梯度增量、输入立方体激活与视觉 Token 数量。
-- **反事实 OOM 处方引擎 + `--export` 一键导出**：自动模拟低损耗省显存开关、生成最小可行组合方案（及多卡 ZeRO-3 方案），并一键导出可直接运行的 **LLaMA-Factory**、**TRL**、**TorchTune** 和 **Accelerate** 训练配置/命令。
-
----
-
-## 快速开始
-
-```bash
-# 无需安装，直接运行（uv / pipx）
-uvx vramfit
-pipx run vramfit
-
-# 或通过 pip 安装
-pip install vramfit
-```
-
-直接运行 `vramfit`（或 `vramfit matrix`），自动探测本机 GPU（Windows/Linux `nvidia-smi`、Apple Silicon 统一内存 `sysctl` 或 AMD `rocm-smi`），立即生成全尺寸**硬件适配矩阵**与二分搜索得到的**最大安全上下文长度（Max Seq）**：
-
-```bash
-vramfit                                    # 自动探测本机 GPU 并输出硬件适配矩阵
-vramfit matrix --vram 24 --category llm    # 指定 24 GB 显存（仅看 LLM）
-vramfit matrix --vram 80 --gpus 4 --zero 3 # 4 卡 80 GB + ZeRO-3 适配矩阵
-```
-
----
+~~~text
+[ FITS COMFORTABLY ]  10.03 GB / 16.00 GB (62.7%)  —  5.97 GB headroom
+Estimated Peak / GPU       10.03G
+~~~
+第一条指令的实际输出摘录；这是估算值，不代表实测训练峰值。
 
 ## 常用实战命令
 
@@ -84,7 +64,7 @@ vramfit qwen2.5-vl-7b --method qlora --images-per-sample 2 --image-size 768 --tr
 vramfit vit-large --method full --image-size 512 --patch-size 16 --in-channels 100 --batch-size 8 --vram 16
 ```
 
-### 4. 一键导出训练配置 / 启动命令（`--export`）
+### 4. 导出训练配置 / 启动命令模板（`--export`）
 ```bash
 # 导出 LLaMA-Factory YAML（配合 --quiet 可直接重定向保存）
 vramfit qwen2.5-7b -m qlora --ckpt --chunked-ce --export llamafactory --quiet > train_config.yaml
@@ -151,6 +131,13 @@ uv run pytest -v
 uv run python scripts/generate_demo_svg.py
 ```
 
-## 开源协议
 
-MIT License — 详见 [LICENSE](LICENSE)。
+## 边界与排查
+
+实际峰值随框架版本、内核、激活检查点、分布式通信和数据长度变化；模型预设与裸参数估算可能偏离真实架构。没有检测到 GPU 时将显示参考预算，按目标显卡传入 `--vram`。导出配置是起点，应核实框架参数和数据路径后进行小批次实测。
+
+## 贡献
+
+报告估算偏差时附模型配置、完整命令、软硬件版本、实测峰值及测量口径。运行 `python -m pip install ".[dev]"`、`python -m pytest`。
+
+[提交问题](https://github.com/llwwx/vramfit/issues) · [MIT 许可证](LICENSE)

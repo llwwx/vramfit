@@ -1,59 +1,39 @@
-<div align="center">
+# vramfit
 
-# `vramfit`
+**Estimate training VRAM before launching a fine-tuning run.**
 
-**1-second, zero-download, zero-dependency VRAM estimator, Hardware Fit Matrix & OOM advisor for LLM, VLM, and Vision fine-tuning.**
-
-[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab.svg)](https://www.python.org/downloads/)
-[![Zero Dependencies](https://img.shields.io/badge/dependencies-0%20runtime-238636.svg)](pyproject.toml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![CI](https://github.com/llwwx/vramfit/actions/workflows/ci.yml/badge.svg)](https://github.com/llwwx/vramfit/actions/workflows/ci.yml)
+[![CI](https://github.com/llwwx/vramfit/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/llwwx/vramfit/actions/workflows/ci.yml)
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-238636)](LICENSE)
+[![Runtime](https://img.shields.io/badge/Runtime-stdlib-only-0A7E8C)](pyproject.toml)
 
 **English** · [简体中文](README.zh-CN.md)
 
-<br/>
+Analyze model weights, gradients, optimizer states, activation memory and vocabulary-logit spikes for LLM, VLM, vision and hyperspectral fine-tuning. No weight download, PyTorch or actual GPU required; remote models fetch only configuration if requested.
 
-<img src="assets/terminal-demo.svg" alt="vramfit terminal demo showing Hardware Fit Matrix and OOM Advisor" width="100%"/>
+- Hardware Fit Matrix compares model, VRAM budget and context length.
+- Full, LoRA, QLoRA and DPO modeling with ZeRO sharding and visual input costs.
+- Counterfactual mitigation suggestions, JSON reports and training-framework export.
 
-</div>
+<p align="center"><img src="assets/terminal-demo.svg" alt="Actual vramfit terminal demonstration" width="860"></p>
+## Install and verify
 
----
+~~~bash
+git clone https://github.com/llwwx/vramfit.git
+cd vramfit
+python -m pip install .
+~~~
 
-## Why `vramfit`?
+~~~bash
+vramfit qwen2.5-7b -m qlora --ckpt --vram 16 --offline --no-color
+vramfit matrix --vram 24 --category llm --offline
+~~~
 
-Inference calculators (like `llmfit` or KV-cache tools) answer *"can I run this model?"*. **Training and fine-tuning fail in completely different ways**: optimizer states, FP32 master weights, gradient buffers, quadratic eager attention, huge vocabulary cross-entropy logits spikes, DPO reference copies, and high-resolution multimodal patch cubes.
-
-`vramfit` answers **"will my training run OOM—and what exact flags make it fit?"** in **<5 ms**, with **zero external runtime dependencies** and **zero weight downloads**.
-
-- **Zero Dependencies, Instant Startup**: Pure Python 3.10+ stdlib—no `torch`, `transformers`, `safetensors`, or `rich`. Ideal for `uvx vramfit` or `pipx run vramfit` on login nodes, laptops, or CI runners.
-- **Zero Weight Downloads**: Resolves architectures from **29 built-in presets**, raw parameter sizes (`7b`, `1.5b`, `350m`), local `config.json` files, or a 2.5s-timeout HuggingFace Hub `config.json` fetch (cached under `~/.cache/vramfit/configs/`, supporting `HF_ENDPOINT` mirrors & `HF_TOKEN`).
-- **Large-Vocab FP32 Logits Spike & `--chunked-ce` (Liger-Kernel)**: Explicitly isolates `Vocab Logits Peak` `(B, S, V)` in FP32—for Qwen2.5 (`vocab=152,064`, `B=4, S=4096`), standard cross-entropy spikes by **~13.9 GB**; `--chunked-ce` collapses it by **>95%** with zero accuracy loss.
-- **DPO Reference Model vs. PEFT Adapter Sharing**: Accurately distinguishes **Full DPO** (requires a frozen reference model copy + 2× activation batch) from **DPO-LoRA / DPO-QLoRA** (shares base weights via TRL adapter disabling—0 extra ref weight memory).
-- **VLM & Multispectral / Hyperspectral Vision Scaling**: Supports `--image-size`, `--patch-size`, and `--in-channels` (e.g., 13-band Sentinel-2 or 100+ band HSI cubes), scaling Conv2d patch-embedding parameter/gradient deltas, input cube activations, and visual token counts dynamically.
-- **Counterfactual OOM Prescription Engine + `--export`**: Simulates low-friction optimization switches, builds minimal combined recipes (or multi-GPU ZeRO-3 plans), and exports ready-to-run configs for **LLaMA-Factory**, **TRL**, **TorchTune**, and **Accelerate**.
-
----
-
-## Quickstart
-
-```bash
-# Run instantly without installing (uv / pipx)
-uvx vramfit
-pipx run vramfit
-
-# Or install globally
-pip install vramfit
-```
-
-Run bare `vramfit` (or `vramfit matrix`) to auto-detect your local GPU (`nvidia-smi` on Windows/Linux, Apple Silicon unified memory via `sysctl`, or AMD `rocm-smi`) and display the **Hardware Fit Matrix** with binary-searched **Max Safe Context Length**:
-
-```bash
-vramfit                                    # Instant Hardware Fit Matrix for your local GPU
-vramfit matrix --vram 24 --category llm    # Target a 24 GB RTX 4090 (LLMs only)
-vramfit matrix --vram 80 --gpus 4 --zero 3 # 4x A100/H100 ZeRO-3 fit matrix
-```
-
----
+~~~text
+[ FITS COMFORTABLY ]  10.03 GB / 16.00 GB (62.7%)  —  5.97 GB headroom
+Estimated Peak / GPU       10.03G
+~~~
+Actual output excerpt from the first command. These are analytical estimates, not measured GPU peaks.
 
 ## Real-World Recipes
 
@@ -84,7 +64,7 @@ vramfit qwen2.5-vl-7b --method qlora --images-per-sample 2 --image-size 768 --tr
 vramfit vit-large --method full --image-size 512 --patch-size 16 --in-channels 100 --batch-size 8 --vram 16
 ```
 
-### 4. Export Ready-to-Run Training Configs (`--export`)
+### 4. Export Training Config Templates (`--export`)
 ```bash
 # LLaMA-Factory YAML (pipe directly with --quiet)
 vramfit qwen2.5-7b -m qlora --ckpt --chunked-ce --export llamafactory --quiet > train_config.yaml
@@ -151,6 +131,13 @@ uv run pytest -v
 uv run python scripts/generate_demo_svg.py
 ```
 
-## License
 
-MIT License — see [LICENSE](LICENSE).
+## Scope & troubleshooting
+
+Actual peaks vary with framework versions, kernels, checkpointing, communication and sequence lengths. Raw-size estimates may differ from real architectures. If no GPU is detected, use an explicit `--vram` rather than the reference fallback; verify export templates against your stack, then measure a small batch.
+
+## Contributing
+
+Report model config, complete command, software/hardware versions, measured peak and measurement method. Run `python -m pip install ".[dev]"` and `python -m pytest`.
+
+[Report an issue](https://github.com/llwwx/vramfit/issues) · [MIT License](LICENSE)
