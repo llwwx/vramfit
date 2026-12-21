@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 import shutil
 import subprocess
@@ -192,9 +193,11 @@ def detect_hardware(
     num_gpus_override: int | None = None,
 ) -> HardwareSpec:
     """Return target HardwareSpec from manual override or local auto-detection."""
+    if num_gpus_override is not None and num_gpus_override < 1:
+        raise ValueError("--gpus must be >= 1.")
     if vram_override_gb is not None:
-        if vram_override_gb <= 0:
-            raise ValueError("--vram must be a positive number of GB.")
+        if not math.isfinite(vram_override_gb) or vram_override_gb <= 0:
+            raise ValueError("--vram must be a finite positive number of GB.")
         count = num_gpus_override if num_gpus_override is not None else 1
         return HardwareSpec(
             name=f"Custom GPU ({vram_override_gb:g} GB)",

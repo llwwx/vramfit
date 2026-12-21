@@ -297,3 +297,19 @@ def test_cli_chunked_ce_hyperspectral_and_export(capsys: pytest.CaptureFixture[s
     payload4 = json.loads(capsys.readouterr().out)
     assert payload4["export"]["format"] == "trl"
     assert "--use_liger_kernel" in payload4["export"]["content"]
+
+
+@pytest.mark.parametrize("mode", [["--detect-gpu"], ["matrix"], ["qwen2.5-7b"]])
+@pytest.mark.parametrize("value", ["nan", "inf", "-inf"])
+def test_nonfinite_vram_is_rejected(mode, value, capsys):
+    assert main([*mode, f"--vram={value}", "--json"]) == 2
+    captured = capsys.readouterr()
+    assert not captured.out
+    assert "finite positive" in captured.err
+
+
+def test_detect_gpu_rejects_invalid_gpu_count(capsys):
+    assert main(["--detect-gpu", "--gpus", "0", "--vram", "24", "--json"]) == 2
+    captured = capsys.readouterr()
+    assert not captured.out
+    assert "--gpus" in captured.err

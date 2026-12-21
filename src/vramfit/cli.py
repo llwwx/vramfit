@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from collections.abc import Sequence
 
@@ -277,8 +278,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _validate_common_args(args: argparse.Namespace) -> str | None:
-    if args.vram is not None and (args.vram <= 0 or args.vram != args.vram):
-        return "--vram must be a positive number of GB."
+    if args.vram is not None and (args.vram <= 0 or not math.isfinite(args.vram)):
+        return "--vram must be a finite positive number of GB."
     if args.batch_size < 1:
         return "--batch-size must be >= 1."
     if args.seq_len < 1:
