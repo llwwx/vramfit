@@ -1,39 +1,87 @@
-# vramfit
+<div align="center">
 
-**Estimate training VRAM before launching a fine-tuning run.**
+<img src="assets/banner.svg" width="960" alt="vramfit · How much headroom does checkpointing buy?">
 
-[![CI](https://github.com/llwwx/vramfit/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/llwwx/vramfit/actions/workflows/ci.yml)
-[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-238636)](LICENSE)
-[![Runtime](https://img.shields.io/badge/Runtime-stdlib-only-0A7E8C)](pyproject.toml)
+**Estimate per-GPU training memory, compare options and reject over-budget configurations in CI.**
 
-**English** · [简体中文](README.zh-CN.md)
+<img src="assets/badges.svg" height="22" alt="vramfit 0.1.0 · Python · stdlib · Ruff">
 
-Analyze model weights, gradients, optimizer states, activation memory and vocabulary-logit spikes for LLM, VLM, vision and hyperspectral fine-tuning. No weight download, PyTorch or actual GPU required; remote models fetch only configuration if requested.
+**English** · [简体中文](README.zh-CN.md) · [CI](https://github.com/llwwx/vramfit/actions/workflows/ci.yml) · [License](LICENSE)
 
-- Hardware Fit Matrix compares model, VRAM budget and context length.
-- Full, LoRA, QLoRA and DPO modeling with ZeRO sharding and visual input costs.
-- Counterfactual mitigation suggestions, JSON reports and training-framework export.
+[Why vramfit?](#why-vramfit) · [Quick start](#quick-start) · [Reading the result](#reading-the-result) · [Input, output and exit codes](#input-output-and-exit-codes) · [Release checks](#release-checks)
 
-<p align="center"><img src="assets/terminal-demo.svg" alt="Actual vramfit terminal demonstration" width="860"></p>
-## Install and verify
+</div>
 
-~~~bash
+## Why vramfit?
+
+Weights can fit while activations exhaust the device. A long sequence changes the logits peak. A sharded optimizer changes only some terms. Inspect the component breakdown before reserving a GPU for a trial.
+
+<p align="center">
+  <img src="assets/concept.svg" width="960" alt="The same 16 GB budget, two activation estimates">
+</p>
+
+## Quick start
+
+```bash
 git clone https://github.com/llwwx/vramfit.git
 cd vramfit
 python -m pip install .
-~~~
+```
 
-~~~bash
+```bash
 vramfit qwen2.5-7b -m qlora --ckpt --vram 16 --offline --no-color
 vramfit matrix --vram 24 --category llm --offline
-~~~
+```
 
-~~~text
+```text
 [ FITS COMFORTABLY ]  10.03 GB / 16.00 GB (62.7%)  —  5.97 GB headroom
 Estimated Peak / GPU       10.03G
-~~~
+```
 Actual output excerpt from the first command. These are analytical estimates, not measured GPU peaks.
+
+<p align="center">
+  <img src="assets/demo.svg" width="960" alt="Offline preset · analytical estimates">
+</p>
+
+Both runs use the built-in model, a manual 16 GB budget, batch size 1, bf16 and 2048 tokens. Only the second enables `--ckpt`. `--fail-on-oom` turns the first estimate into exit code 1.
+
+## Reading the result
+
+Checkpointing trades extra computation for fewer stored activations. The estimated activation term drops from 8.49G to 1.27G. The total includes other components and an overhead allowance. Measure a real training step before setting production limits.
+
+```python
+from vramfit.estimator import estimate_vram
+from vramfit.models import HardwareSpec, TrainConfig
+from vramfit.resolver import resolve_model
+
+arch = resolve_model("qwen2.5-7b", offline=True)
+gpu = HardwareSpec("Example", 16.0, backend="manual")
+config = TrainConfig(method="qlora", grad_checkpointing=True)
+result = estimate_vram(arch, config, gpu)
+assert round(result.per_gpu_gb, 2) == 10.03
+```
+
+After installing the package, this command can gate a CI job.
+
+```bash
+python -m vramfit qwen2.5-7b -m qlora --ckpt --vram 16 --offline --fail-on-oom --json
+```
+
+## Input, output and exit codes
+
+| Item | Contract |
+| --- | --- |
+| `--offline` | Use a built-in preset or an available cached config. No weight download is required. |
+| `--vram` | Set an explicit per-device budget for reproducible estimates. |
+| `--json` / `--fail-on-oom` | Read `breakdown.fit_status` and make the OOM estimate fail a job. |
+
+`0` report produced · `1` OOM estimate with `--fail-on-oom` · `2` invalid input or unresolved model.
+
+Selected fields from `breakdown` with checkpointing enabled
+
+```json
+{"per_gpu_gb": 10.032, "gpu_vram_gb": 16.0, "utilization_pct": 62.7, "headroom_gb": 5.968, "fit_status": "FITS COMFORTABLY"}
+```
 
 ## Real-World Recipes
 
@@ -131,7 +179,6 @@ uv run pytest -v
 uv run python scripts/generate_demo_svg.py
 ```
 
-
 ## Scope & troubleshooting
 
 Actual peaks vary with framework versions, kernels, checkpointing, communication and sequence lengths. Raw-size estimates may differ from real architectures. If no GPU is detected, use an explicit `--vram` rather than the reference fallback; verify export templates against your stack, then measure a small batch.
@@ -141,3 +188,20 @@ Actual peaks vary with framework versions, kernels, checkpointing, communication
 Report model config, complete command, software/hardware versions, measured peak and measurement method. Run `python -m pip install ".[dev]"` and `python -m pytest`.
 
 [Report an issue](https://github.com/llwwx/vramfit/issues) · [MIT License](LICENSE)
+
+## Release checks
+
+Run from a fresh checkout in an isolated environment. See the [workflow](.github/workflows/ci.yml) for the full platform matrix.
+
+```bash
+python -m pip install ".[dev]" build "ruff==0.17.7"
+ruff check .
+ruff format --check .
+python -m pytest -v
+python -m build
+python tools/check_release.py dist
+```
+
+## License
+
+[MIT](LICENSE)

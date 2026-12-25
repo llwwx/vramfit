@@ -105,7 +105,13 @@ def _detect_apple_silicon() -> HardwareSpec | None:
         return None
 
     brand = _run_cmd([sysctl, "-n", "machdep.cpu.brand_string"]) or "Apple Silicon"
-    if "Apple" not in brand and "M1" not in brand and "M2" not in brand and "M3" not in brand and "M4" not in brand:
+    if (
+        "Apple" not in brand
+        and "M1" not in brand
+        and "M2" not in brand
+        and "M3" not in brand
+        and "M4" not in brand
+    ):
         return None
 
     total_ram_gb = total_bytes / (1024.0**3)
@@ -149,7 +155,9 @@ def _detect_amd_rocm() -> HardwareSpec | None:
                     free_gb = None
                     if used_bytes_raw is not None:
                         free_gb = round(
-                            max(0.0, (float(total_bytes_raw) - float(used_bytes_raw)) / (1024.0**3)),
+                            max(
+                                0.0, (float(total_bytes_raw) - float(used_bytes_raw)) / (1024.0**3)
+                            ),
                             2,
                         )
                     name = (
@@ -221,5 +229,7 @@ def detect_hardware(
         free_vram_gb=None,
         num_gpus=max(1, count),
         backend="fallback",
-        notes=["No NVIDIA, Apple Silicon, or AMD GPU detected. Pass --vram <GB> to target a specific GPU."],
+        notes=[
+            "No NVIDIA, Apple Silicon, or AMD GPU detected. Pass --vram <GB> to target a specific GPU."
+        ],
     )

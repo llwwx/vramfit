@@ -22,7 +22,9 @@ def _enable_windows_ansi() -> None:
         handle = kernel32.GetStdHandle(-11)  # STD_OUTPUT_HANDLE
         mode = ctypes.c_ulong()
         if kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
-            kernel32.SetConsoleMode(handle, mode.value | 0x0004)  # ENABLE_VIRTUAL_TERMINAL_PROCESSING
+            kernel32.SetConsoleMode(
+                handle, mode.value | 0x0004
+            )  # ENABLE_VIRTUAL_TERMINAL_PROCESSING
     except Exception:
         pass
 
@@ -261,7 +263,9 @@ def render_report(
     lines.append(f"  {st.dim('Model:')}     {arch_desc}")
     if vision_desc is not None:
         lines.append(f"  {st.dim('Vision:')}    {vision_desc}")
-    lines.append(f"  {st.dim('Trainable:')} {format_params(breakdown.trainable_params)} ({trainable_pct:.2f}%)")
+    lines.append(
+        f"  {st.dim('Trainable:')} {format_params(breakdown.trainable_params)} ({trainable_pct:.2f}%)"
+    )
     lines.append(f"  {st.dim('Config:')}    {train_desc}")
     lines.append(f"  {st.dim('Hardware:')}  {gpu_desc}")
     lines.append("")
@@ -335,10 +339,7 @@ def render_report(
 
     lines.append(f"  {st.dim(rule_ch * 68)}")
     peak_row = f"{'Estimated Peak / GPU':<22} {breakdown.per_gpu_gb:>9.2f}G"
-    lines.append(
-        f"  {st.bold(peak_row)}"
-        f"  {st.dim(f'(of {breakdown.gpu_vram_gb:.2f} GB GPU)')}"
-    )
+    lines.append(f"  {st.bold(peak_row)}  {st.dim(f'(of {breakdown.gpu_vram_gb:.2f} GB GPU)')}")
 
     # Hardware or Model Notes
     all_notes = [*hardware.notes, *arch.notes]
@@ -396,7 +397,9 @@ def render_presets_table(presets: list[ModelArch], use_color: bool = True) -> st
     lines = [
         st.bold(st.cyan(f"vramfit v{__version__} — Built-in Model Presets ({len(presets)})")),
         "",
-        st.bold(f"  {'Preset':<24} {'Modality':<8} {'Params':>8} {'Layers':>7} {'Hidden':>7} {'Heads/KV':>10}"),
+        st.bold(
+            f"  {'Preset':<24} {'Modality':<8} {'Params':>8} {'Layers':>7} {'Hidden':>7} {'Heads/KV':>10}"
+        ),
         "  " + "-" * 70,
     ]
     for m in presets:
@@ -407,6 +410,8 @@ def render_presets_table(presets: list[ModelArch], use_color: bool = True) -> st
         )
     lines.append("")
     lines.append(
-        st.dim("  Tip: You can also pass raw parameter counts (e.g. '7b', '350m') or any HuggingFace repo ID ('org/model').")
+        st.dim(
+            "  Tip: You can also pass raw parameter counts (e.g. '7b', '350m') or any HuggingFace repo ID ('org/model')."
+        )
     )
     return "\n".join(lines)

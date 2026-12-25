@@ -298,7 +298,9 @@ def compute_matrix(
 ) -> MatrixReport:
     """Compute the full hardware fit matrix for the selected model category."""
     if category not in {"all", "llm", "vlm", "vision"}:
-        raise ValueError(f"Unsupported matrix category '{category}'. Expected all, llm, vlm, or vision.")
+        raise ValueError(
+            f"Unsupported matrix category '{category}'. Expected all, llm, vlm, or vision."
+        )
 
     selected_items: list[tuple[str, str]] = []
     if category == "all":

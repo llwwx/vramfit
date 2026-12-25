@@ -1,39 +1,87 @@
-# vramfit · 训练显存估算器
+<div align="center">
 
-**训练前估算显存，定位 OOM 风险并比较省显存配置。**
+<img src="assets/banner.zh-CN.svg" width="960" alt="vramfit · 梯度检查点能腾出多少显存？">
 
-[![CI](https://github.com/llwwx/vramfit/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/llwwx/vramfit/actions/workflows/ci.yml)
-[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-238636)](LICENSE)
-[![Runtime](https://img.shields.io/badge/Runtime-stdlib-only-0A7E8C)](pyproject.toml)
+**估算每卡训练显存，比较配置，并在 CI 中拦截超预算方案。**
 
-[English](README.md) · **简体中文**
+<img src="assets/badges.zh-CN.svg" height="22" alt="vramfit 0.1.0 · Python · 标准库 · Ruff">
 
-从 LLM、VLM 到视觉与高光谱模型，vramfit 用解析内存模型分解权重、梯度、优化器、激活与词表 Logits 的峰值显存。不下载模型权重，不需要 PyTorch 或真实 GPU；远程模型仅在需要时获取配置。
+[English](README.md) · **简体中文** · [CI](https://github.com/llwwx/vramfit/actions/workflows/ci.yml) · [许可](LICENSE)
 
-- 硬件适配矩阵：比较模型、显存预算与上下文长度。
-- 支持 Full / LoRA / QLoRA / DPO，计算多卡 ZeRO 分片和视觉输入开销。
-- 给出可检查的缓解方案、JSON 输出及训练工具配置导出。
+[为什么需要 vramfit？](#为什么需要-vramfit) · [快速上手](#快速上手) · [解读结果](#解读结果) · [输入、输出与退出码](#输入输出与退出码) · [发布前验证](#发布前验证)
 
-<p align="center"><img src="assets/terminal-demo.svg" alt="Actual vramfit terminal demonstration" width="860"></p>
-## 安装与快速验证
+</div>
 
-~~~bash
+## 为什么需要 vramfit？
+
+模型权重放得下，激活却可能耗尽显存。加长序列会改变 logits 峰值，优化器分片又只影响部分开销。预约 GPU 试跑前，先逐项检查显存构成。
+
+<p align="center">
+  <img src="assets/concept.zh-CN.svg" width="960" alt="显存预算同为 16 GB，激活开销却不同">
+</p>
+
+## 快速上手
+
+```bash
 git clone https://github.com/llwwx/vramfit.git
 cd vramfit
 python -m pip install .
-~~~
+```
 
-~~~bash
+```bash
 vramfit qwen2.5-7b -m qlora --ckpt --vram 16 --offline --no-color
 vramfit matrix --vram 24 --category llm --offline
-~~~
+```
 
-~~~text
+```text
 [ FITS COMFORTABLY ]  10.03 GB / 16.00 GB (62.7%)  —  5.97 GB headroom
 Estimated Peak / GPU       10.03G
-~~~
+```
 第一条指令的实际输出摘录；这是估算值，不代表实测训练峰值。
+
+<p align="center">
+  <img src="assets/demo.zh-CN.svg" width="960" alt="离线预设 · 理论估算">
+</p>
+
+两次都使用内置模型、手动指定的 16 GB 预算、批量 1、bf16 和 2048 个词元。仅第二次开启 `--ckpt`。`--fail-on-oom` 让首次超预算估算返回退出码 1。
+
+## 解读结果
+
+梯度检查点用额外计算换取更少的驻留激活。估算的激活项从 8.49G 降至 1.27G，总量还包含其他组件和预留开销。确定实际限额前应实测一个训练步骤。
+
+```python
+from vramfit.estimator import estimate_vram
+from vramfit.models import HardwareSpec, TrainConfig
+from vramfit.resolver import resolve_model
+
+arch = resolve_model("qwen2.5-7b", offline=True)
+gpu = HardwareSpec("Example", 16.0, backend="manual")
+config = TrainConfig(method="qlora", grad_checkpointing=True)
+result = estimate_vram(arch, config, gpu)
+assert round(result.per_gpu_gb, 2) == 10.03
+```
+
+安装后可将这条命令加入 CI，检查示例是否通过。
+
+```bash
+python -m vramfit qwen2.5-7b -m qlora --ckpt --vram 16 --offline --fail-on-oom --json
+```
+
+## 输入、输出与退出码
+
+| 项目 | 约束 |
+| --- | --- |
+| `--offline` | 使用内置预设或已有缓存配置，无需下载模型权重。 |
+| `--vram` | 指定每卡预算，使不同环境的估算可以复核。 |
+| `--json` / `--fail-on-oom` | 读取 `breakdown.fit_status`。超预算时可让任务失败。 |
+
+`0` 已生成报告 · `1` 启用 `--fail-on-oom` 后估算超预算 · `2` 输入无效或无法解析模型。
+
+开启梯度检查点后 `breakdown` 的部分字段
+
+```json
+{"per_gpu_gb": 10.032, "gpu_vram_gb": 16.0, "utilization_pct": 62.7, "headroom_gb": 5.968, "fit_status": "FITS COMFORTABLY"}
+```
 
 ## 常用实战命令
 
@@ -131,7 +179,6 @@ uv run pytest -v
 uv run python scripts/generate_demo_svg.py
 ```
 
-
 ## 边界与排查
 
 实际峰值随框架版本、内核、激活检查点、分布式通信和数据长度变化；模型预设与裸参数估算可能偏离真实架构。没有检测到 GPU 时将显示参考预算，按目标显卡传入 `--vram`。导出配置是起点，应核实框架参数和数据路径后进行小批次实测。
@@ -141,3 +188,20 @@ uv run python scripts/generate_demo_svg.py
 报告估算偏差时附模型配置、完整命令、软硬件版本、实测峰值及测量口径。运行 `python -m pip install ".[dev]"`、`python -m pytest`。
 
 [提交问题](https://github.com/llwwx/vramfit/issues) · [MIT 许可证](LICENSE)
+
+## 发布前验证
+
+在独立环境中，从干净的仓库根目录运行。完整平台组合见 [CI 配置](.github/workflows/ci.yml)。
+
+```bash
+python -m pip install ".[dev]" build "ruff==0.17.7"
+ruff check .
+ruff format --check .
+python -m pytest -v
+python -m build
+python tools/check_release.py dist
+```
+
+## 开源许可
+
+[MIT](LICENSE)

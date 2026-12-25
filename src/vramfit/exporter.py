@@ -65,7 +65,9 @@ def _export_llamafactory(arch: ModelArch, config: TrainConfig) -> tuple[str, str
     if arch.modality == "vlm":
         lines.append(f"freeze_vision_tower: {'true' if config.freeze_vision else 'false'}")
         if config.effective_image_size:
-            lines.append(f"image_max_pixels: {config.effective_image_size * config.effective_image_size}")
+            lines.append(
+                f"image_max_pixels: {config.effective_image_size * config.effective_image_size}"
+            )
 
     lines.extend(
         [
@@ -190,7 +192,9 @@ def _export_torchtune(arch: ModelArch, config: TrainConfig) -> tuple[str, str]:
     else:
         recipe = "full_finetune_distributed" if dist else "full_finetune_single_device"
 
-    prefix = f"tune run --nproc_per_node {config.num_gpus} {recipe}" if dist else f"tune run {recipe}"
+    prefix = (
+        f"tune run --nproc_per_node {config.num_gpus} {recipe}" if dist else f"tune run {recipe}"
+    )
 
     # Derive a clean recipe config hint from preset/model name
     slug = arch.name.split("/")[-1].lower().replace(".", "_")
@@ -223,7 +227,11 @@ def _export_torchtune(arch: ModelArch, config: TrainConfig) -> tuple[str, str]:
         overrides.append("model.quantize_base=True")
 
     if config.optimizer in {"adamw_8bit", "paged_adamw_8bit"}:
-        overrides.append("optimizer=bitsandbytes.optim.PagedAdamW8bit" if config.optimizer == "paged_adamw_8bit" else "optimizer=bitsandbytes.optim.AdamW8bit")
+        overrides.append(
+            "optimizer=bitsandbytes.optim.PagedAdamW8bit"
+            if config.optimizer == "paged_adamw_8bit"
+            else "optimizer=bitsandbytes.optim.AdamW8bit"
+        )
     elif config.optimizer == "sgd":
         overrides.append("optimizer=torch.optim.SGD")
     else:
@@ -267,14 +275,18 @@ def _export_accelerate(arch: ModelArch, config: TrainConfig) -> tuple[str, str]:
     if config.chunked_ce:
         script_flags.append("--use_liger_kernel")
     if config.is_lora:
-        script_flags.append(f"--use_peft --lora_r {config.lora_rank} --lora_target_modules {config.lora_targets}")
+        script_flags.append(
+            f"--use_peft --lora_r {config.lora_rank} --lora_target_modules {config.lora_targets}"
+        )
     if qbits == 4:
         script_flags.append("--load_in_4bit")
     elif qbits == 8:
         script_flags.append("--load_in_8bit")
     if config.is_dpo:
         script_flags.append("--dpo_loss")
-    if arch.modality == "vision" or (arch.modality == "vlm" and (config.effective_image_size or config.in_channels)):
+    if arch.modality == "vision" or (
+        arch.modality == "vlm" and (config.effective_image_size or config.in_channels)
+    ):
         if config.effective_image_size:
             script_flags.append(f"--image_size {config.effective_image_size}")
         if config.patch_size:

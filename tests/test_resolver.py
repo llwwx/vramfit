@@ -132,7 +132,9 @@ def test_hf_config_fetcher_mirror_token_and_disk_cache(
     assert timeout == pytest.approx(2.5)
 
     # Second call should load from local cache without invoking urlopen
-    with patch("vramfit.resolver.urllib.request.urlopen", side_effect=AssertionError("Should use cache")):
+    with patch(
+        "vramfit.resolver.urllib.request.urlopen", side_effect=AssertionError("Should use cache")
+    ):
         arch2 = resolve_model("acme/custom-llama-8b")
     assert arch2.source == "hf-cache"
     assert arch2.total_params == arch1.total_params
@@ -227,7 +229,9 @@ def test_parse_nested_multimodal_vlm_and_moe_and_vision() -> None:
     assert 80_000_000 < vit.total_params < 92_000_000
 
 
-def test_local_config_file_and_offline_fallback(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_local_config_file_and_offline_fallback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setenv("VRAMFIT_CACHE_DIR", str(tmp_path / "cache"))
 
     # Local config.json directory

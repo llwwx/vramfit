@@ -75,7 +75,9 @@ def compute_lora_params(arch: ModelArch, config: TrainConfig) -> int:
         elif targets == "all-linear":
             per_layer = q_p + k_p + v_p + o_p + mlp_p
         else:
-            raise ValueError(f"Unsupported lora_targets '{targets}'. Expected qv, qkv, or all-linear.")
+            raise ValueError(
+                f"Unsupported lora_targets '{targets}'. Expected qv, qkv, or all-linear."
+            )
         return per_layer * layers
 
     if arch.modality == "vision":
@@ -88,7 +90,11 @@ def compute_lora_params(arch: ModelArch, config: TrainConfig) -> int:
         )
         # When expanding a Vision model beyond pretrained RGB channels (e.g. multispectral/hyperspectral),
         # the additional patch embedding channels must be trained alongside LoRA adapters.
-        if arch.vision is not None and config.in_channels and config.in_channels > arch.vision.num_channels:
+        if (
+            arch.vision is not None
+            and config.in_channels
+            and config.in_channels > arch.vision.num_channels
+        ):
             _, patch_size, in_ch = _effective_vision_dims(arch, config)
             extra_ch = in_ch - arch.vision.num_channels
             total += extra_ch * (patch_size**2) * arch.vision.hidden_size
@@ -116,14 +122,20 @@ def compute_lora_params(arch: ModelArch, config: TrainConfig) -> int:
     return total
 
 
-def _estimate_unquantized_params(arch: ModelArch, config: TrainConfig, eff_total_params: int) -> int:
+def _estimate_unquantized_params(
+    arch: ModelArch, config: TrainConfig, eff_total_params: int
+) -> int:
     """Parameters kept in bf16/fp16 even under 4-bit/8-bit bitsandbytes quantization."""
     img_size, patch_size, in_ch = _effective_vision_dims(arch, config)
 
     if arch.modality == "vision":
         v = arch.vision
         patch_p = (in_ch * (patch_size**2) * v.hidden_size) if v else 0
-        pos_p = ((v.num_patches(image_size=img_size, patch_size=patch_size) + 1) * v.hidden_size) if v else 0
+        pos_p = (
+            ((v.num_patches(image_size=img_size, patch_size=patch_size) + 1) * v.hidden_size)
+            if v
+            else 0
+        )
         head_p = arch.hidden_size * arch.vocab_size
         norms = (2 * arch.num_layers + 1) * arch.hidden_size
         return min(eff_total_params, int(patch_p + pos_p + head_p + norms))
@@ -136,8 +148,7 @@ def _estimate_unquantized_params(arch: ModelArch, config: TrainConfig, eff_total
     if arch.vision is not None:
         v = arch.vision
         vision_unquant = (
-            in_ch * (patch_size**2) * v.hidden_size
-            + (2 * v.num_layers + 1) * v.hidden_size
+            in_ch * (patch_size**2) * v.hidden_size + (2 * v.num_layers + 1) * v.hidden_size
         )
     return min(eff_total_params, int(embed_p + lm_head_p + norms_p + vision_unquant))
 
@@ -259,7 +270,12 @@ def _transformer_layer_activation_bytes(
     """Saved activations for a single Transformer block during training."""
     mlp_factor = 3 if is_swiglu else 2
     attn_linear = batch_eff * seq_len * act_bytes * (5 * hidden + 2 * kv_hidden)
-    mlp_linear = batch_eff * seq_len * act_bytes * (hidden + mlp_factor * intermediate * max(1, active_experts))
+    mlp_linear = (
+        batch_eff
+        * seq_len
+        * act_bytes
+        * (hidden + mlp_factor * intermediate * max(1, active_experts))
+    )
 
     if flash_attn:
         # FlashAttention-2 / SDPA stores only log-sum-exp (LSE) per token/head in fp32
@@ -313,7 +329,9 @@ def _estimate_activations_and_logits_bytes(
     img_size, patch_size, in_ch = _effective_vision_dims(arch, config)
 
     if config.is_dpo:
-        notes.append(f"DPO doubles effective activation batch size ({config.batch_size} -> {batch_eff} for chosen+rejected).")
+        notes.append(
+            f"DPO doubles effective activation batch size ({config.batch_size} -> {batch_eff} for chosen+rejected)."
+        )
 
     # Case 1: Pure Vision Transformer (ViT / Swin / DINOv2 / etc.)
     if arch.modality == "vision":
@@ -333,7 +351,9 @@ def _estimate_activations_and_logits_bytes(
         img_batch = batch_eff * max(1, config.images_per_sample)
         # Raw input image cube + patch-embed Conv2d backward saved tensor & im2col workspace
         raw_input_bytes = float(img_batch * in_ch * img_size * img_size * act_bytes)
-        patch_embed_act_bytes = raw_input_bytes * (2.5 if (not config.is_lora or in_ch > 3) else 1.5)
+        patch_embed_act_bytes = raw_input_bytes * (
+            2.5 if (not config.is_lora or in_ch > 3) else 1.5
+        )
 
         layer_act = _transformer_layer_activation_bytes(
             batch_eff=img_batch,
@@ -435,9 +455,13 @@ def _estimate_activations_and_logits_bytes(
     )
     full_backbone_act = float(arch.num_layers) * layer_act * lora_scale
     if config.grad_checkpointing:
-        ckpt_boundary = float(arch.num_layers * batch_eff * eff_seq_len * arch.hidden_size * act_bytes)
+        ckpt_boundary = float(
+            arch.num_layers * batch_eff * eff_seq_len * arch.hidden_size * act_bytes
+        )
         backbone_act = min(full_backbone_act, ckpt_boundary + 1.5 * layer_act)
-        notes.append("Gradient checkpointing enabled (stores 1 boundary tensor/layer + recomputes 1 active layer).")
+        notes.append(
+            "Gradient checkpointing enabled (stores 1 boundary tensor/layer + recomputes 1 active layer)."
+        )
     else:
         backbone_act = full_backbone_act
 
@@ -497,7 +521,9 @@ def estimate_vram(
         ref_weights_bytes = weights_bytes
         assumptions.append("Full DPO allocates a frozen reference model copy (1x base weights).")
     elif config.method in {"dpo-lora", "dpo-qlora"}:
-        assumptions.append("LoRA/QLoRA DPO shares base model as reference via adapter disabling (0 extra ref weights).")
+        assumptions.append(
+            "LoRA/QLoRA DPO shares base model as reference via adapter disabling (0 extra ref weights)."
+        )
 
     # 3. LoRA adapter weights
     trainable_params = _estimate_trainable_params(arch, config, eff_total_params, vision_delta)
@@ -561,14 +587,7 @@ def estimate_vram(
     cuda_overhead_gb = base_ctx_gb + frag_gb
 
     per_gpu_gb = (
-        weights_gb
-        + ref_gb
-        + lora_gb
-        + grad_gb
-        + opt_gb
-        + act_gb
-        + logits_gb
-        + cuda_overhead_gb
+        weights_gb + ref_gb + lora_gb + grad_gb + opt_gb + act_gb + logits_gb + cuda_overhead_gb
     )
     total_gb = per_gpu_gb
 

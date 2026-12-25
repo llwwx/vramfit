@@ -17,13 +17,23 @@ _PRECISIONS = st.sampled_from(["bf16", "fp16", "fp32"])
 _OPTIMIZERS = st.sampled_from(["adamw", "adamw_8bit", "paged_adamw_8bit", "sgd", "adafactor"])
 _LORA_TARGETS = st.sampled_from(["qv", "qkv", "all-linear"])
 _LLM_PRESETS = st.sampled_from(
-    ["smollm2-135m", "qwen2.5-0.5b", "qwen2.5-1.5b", "qwen2.5-7b", "llama-3.1-8b", "qwen2.5-14b", "qwen2.5-72b"]
+    [
+        "smollm2-135m",
+        "qwen2.5-0.5b",
+        "qwen2.5-1.5b",
+        "qwen2.5-7b",
+        "llama-3.1-8b",
+        "qwen2.5-14b",
+        "qwen2.5-72b",
+    ]
 )
 _VISION_PRESETS = st.sampled_from(["vit-base", "vit-large", "vit-huge", "swin-large"])
 
 
 def _gpu(vram_gb: float, num_gpus: int = 1) -> HardwareSpec:
-    return HardwareSpec(name="Hypothesis GPU", total_vram_gb=vram_gb, num_gpus=num_gpus, backend="manual")
+    return HardwareSpec(
+        name="Hypothesis GPU", total_vram_gb=vram_gb, num_gpus=num_gpus, backend="manual"
+    )
 
 
 @settings(max_examples=120, deadline=None)
@@ -159,7 +169,14 @@ def test_invariant_monotonicity_batch_seq_lora_method_and_switches(
     hw = _gpu(80.0)
 
     # Batch size monotonicity
-    base = TrainConfig(method="lora", precision=precision, optimizer=optimizer, batch_size=b1, seq_len=s1, lora_rank=r1)
+    base = TrainConfig(
+        method="lora",
+        precision=precision,
+        optimizer=optimizer,
+        batch_size=b1,
+        seq_len=s1,
+        lora_rank=r1,
+    )
     bd_b1 = estimate_vram(arch, base, hw)
     bd_b2 = estimate_vram(arch, TrainConfig(**{**base.to_dict(), "batch_size": b1 + b_delta}), hw)
     assert bd_b2.total_gb >= bd_b1.total_gb
@@ -173,14 +190,36 @@ def test_invariant_monotonicity_batch_seq_lora_method_and_switches(
     assert bd_r2.total_gb >= bd_b1.total_gb
 
     # Method ordering: qlora <= lora <= full (matched optimizer/precision/seq/batch)
-    bd_qlora = estimate_vram(arch, TrainConfig(method="qlora", precision=precision, optimizer=optimizer, batch_size=b1, seq_len=s1), hw)
-    bd_lora = estimate_vram(arch, TrainConfig(method="lora", precision=precision, optimizer=optimizer, batch_size=b1, seq_len=s1), hw)
-    bd_full = estimate_vram(arch, TrainConfig(method="full", precision=precision, optimizer=optimizer, batch_size=b1, seq_len=s1), hw)
+    bd_qlora = estimate_vram(
+        arch,
+        TrainConfig(
+            method="qlora", precision=precision, optimizer=optimizer, batch_size=b1, seq_len=s1
+        ),
+        hw,
+    )
+    bd_lora = estimate_vram(
+        arch,
+        TrainConfig(
+            method="lora", precision=precision, optimizer=optimizer, batch_size=b1, seq_len=s1
+        ),
+        hw,
+    )
+    bd_full = estimate_vram(
+        arch,
+        TrainConfig(
+            method="full", precision=precision, optimizer=optimizer, batch_size=b1, seq_len=s1
+        ),
+        hw,
+    )
     assert bd_qlora.total_gb <= bd_lora.total_gb <= bd_full.total_gb
 
     # Memory-saving switches: grad_checkpointing, flash_attn, chunked_ce
-    bd_ckpt_on = estimate_vram(arch, TrainConfig(**{**base.to_dict(), "grad_checkpointing": True}), hw)
-    bd_ckpt_off = estimate_vram(arch, TrainConfig(**{**base.to_dict(), "grad_checkpointing": False}), hw)
+    bd_ckpt_on = estimate_vram(
+        arch, TrainConfig(**{**base.to_dict(), "grad_checkpointing": True}), hw
+    )
+    bd_ckpt_off = estimate_vram(
+        arch, TrainConfig(**{**base.to_dict(), "grad_checkpointing": False}), hw
+    )
     assert bd_ckpt_on.total_gb <= bd_ckpt_off.total_gb
 
     bd_fa_on = estimate_vram(arch, TrainConfig(**{**base.to_dict(), "flash_attn": True}), hw)

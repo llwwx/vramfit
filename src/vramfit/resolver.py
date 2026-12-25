@@ -604,7 +604,9 @@ def _build_presets() -> dict[str, ModelArch]:
                 num_params=304_000_000,
                 is_swiglu=False,
             ),
-            notes=["Dual-encoder CLIP (ViT-L/14 vision + 12-layer contrastive text encoder; non-causal)."],
+            notes=[
+                "Dual-encoder CLIP (ViT-L/14 vision + 12-layer contrastive text encoder; non-causal)."
+            ],
         ),
     }
 
@@ -653,9 +655,7 @@ _SHORTHAND_ALIASES: dict[str, str] = {
 
 # Fallback aliases when a gated or offline HF repo ID cannot be fetched
 _HF_FALLBACK_ALIASES: dict[str, str] = {
-    (arch.hf_repo_id.lower()): key
-    for key, arch in PRESETS.items()
-    if arch.hf_repo_id
+    (arch.hf_repo_id.lower()): key for key, arch in PRESETS.items() if arch.hf_repo_id
 }
 _HF_FALLBACK_ALIASES.update(
     {
@@ -855,12 +855,45 @@ def _parse_vision_dict(vcfg: dict[str, Any]) -> VisionConfig:
 
 def _is_swiglu_config(cfg: dict[str, Any]) -> bool:
     model_type = str(cfg.get("model_type", "")).lower()
-    if any(k in model_type for k in ("gpt2", "gpt_neo", "opt", "bloom", "bert", "roberta", "vit", "clip", "siglip", "dinov2")):
+    if any(
+        k in model_type
+        for k in (
+            "gpt2",
+            "gpt_neo",
+            "opt",
+            "bloom",
+            "bert",
+            "roberta",
+            "vit",
+            "clip",
+            "siglip",
+            "dinov2",
+        )
+    ):
         return False
     act = str(cfg.get("hidden_act") or cfg.get("activation_function") or "").lower()
-    if act in {"silu", "swiglu", "gelu_pytorch_tanh"} and model_type not in {"gpt2", "vit", "clip_text_model"}:
+    if act in {"silu", "swiglu", "gelu_pytorch_tanh"} and model_type not in {
+        "gpt2",
+        "vit",
+        "clip_text_model",
+    }:
         return True
-    if any(k in model_type for k in ("llama", "qwen", "mistral", "mixtral", "gemma", "deepseek", "phi3", "internlm", "yi", "cohere", "olmo")):
+    if any(
+        k in model_type
+        for k in (
+            "llama",
+            "qwen",
+            "mistral",
+            "mixtral",
+            "gemma",
+            "deepseek",
+            "phi3",
+            "internlm",
+            "yi",
+            "cohere",
+            "olmo",
+        )
+    ):
         return True
     return "num_key_value_heads" in cfg
 
@@ -900,13 +933,11 @@ def _estimate_text_params(
         dense_layers = min(layers, max(0, first_k_dense))
         moe_layers = layers - dense_layers
 
-        total_blocks = (
-            dense_layers * (attn_per_layer + dense_mlp + norms)
-            + moe_layers * (attn_per_layer + num_experts * expert_mlp + shared_mlp + router + norms)
+        total_blocks = dense_layers * (attn_per_layer + dense_mlp + norms) + moe_layers * (
+            attn_per_layer + num_experts * expert_mlp + shared_mlp + router + norms
         )
-        active_blocks = (
-            dense_layers * (attn_per_layer + dense_mlp + norms)
-            + moe_layers * (attn_per_layer + num_experts_per_tok * expert_mlp + shared_mlp + router + norms)
+        active_blocks = dense_layers * (attn_per_layer + dense_mlp + norms) + moe_layers * (
+            attn_per_layer + num_experts_per_tok * expert_mlp + shared_mlp + router + norms
         )
     else:
         total_blocks = layers * (attn_per_layer + dense_mlp + norms)
@@ -933,7 +964,18 @@ def parse_hf_config(config: dict[str, Any], name: str, source: str = "hf-hub") -
         not has_text_sub
         and not has_vision_sub
         and (
-            model_type in {"vit", "deit", "beit", "dinov2", "siglip_vision_model", "clip_vision_model", "swin", "eva02", "convnext"}
+            model_type
+            in {
+                "vit",
+                "deit",
+                "beit",
+                "dinov2",
+                "siglip_vision_model",
+                "clip_vision_model",
+                "swin",
+                "eva02",
+                "convnext",
+            }
             or ("patch_size" in config and "vocab_size" not in config)
         )
     )
@@ -975,10 +1017,16 @@ def parse_hf_config(config: dict[str, Any], name: str, source: str = "hf-hub") -
             f"Unsupported config.json for '{name}': missing hidden_size or num_hidden_layers."
         )
 
-    heads = _first_int(tcfg, ("num_attention_heads", "n_head", "num_heads", "decoder_attention_heads"), max(1, hidden // 128))
+    heads = _first_int(
+        tcfg,
+        ("num_attention_heads", "n_head", "num_heads", "decoder_attention_heads"),
+        max(1, hidden // 128),
+    )
     kv_heads = _first_int(tcfg, ("num_key_value_heads", "num_kv_heads", "n_head_kv"), heads)
     head_dim_explicit = tcfg.get("head_dim") if isinstance(tcfg.get("head_dim"), int) else None
-    inter = _first_int(tcfg, ("intermediate_size", "n_inner", "ffn_dim", "decoder_ffn_dim"), hidden * 4)
+    inter = _first_int(
+        tcfg, ("intermediate_size", "n_inner", "ffn_dim", "decoder_ffn_dim"), hidden * 4
+    )
     vocab = _first_int(tcfg, ("vocab_size",), 32000)
     tie_emb = bool(tcfg.get("tie_word_embeddings", config.get("tie_word_embeddings", False)))
     max_pos = _first_int(tcfg, ("max_position_embeddings", "n_positions", "max_seq_len"), 4096)
@@ -1021,7 +1069,9 @@ def parse_hf_config(config: dict[str, Any], name: str, source: str = "hf-hub") -
     modality = "vlm" if vision_obj is not None else "llm"
     notes: list[str] = []
     if num_experts > 1:
-        notes.append(f"MoE architecture detected: {num_experts} experts ({experts_per_tok} active/tok).")
+        notes.append(
+            f"MoE architecture detected: {num_experts} experts ({experts_per_tok} active/tok)."
+        )
 
     is_causal = not (
         model_type in {"clip", "siglip", "bert", "roberta", "albert", "electra"}
@@ -1064,9 +1114,7 @@ def _fetch_hf_config(repo_id: str, offline: bool = False) -> tuple[dict[str, Any
             pass
 
     if offline:
-        raise RuntimeError(
-            f"Model '{repo_id}' not found in local cache and --offline is set."
-        )
+        raise RuntimeError(f"Model '{repo_id}' not found in local cache and --offline is set.")
 
     endpoint = os.environ.get("HF_ENDPOINT", "https://huggingface.co").rstrip("/")
     url = f"{endpoint}/{repo_id}/resolve/main/config.json"
@@ -1119,7 +1167,9 @@ def resolve_model(model_spec: str, offline: bool = False) -> ModelArch:
     if local_path.is_file() and local_path.suffix.lower() == ".json":
         with local_path.open("r", encoding="utf-8") as fh:
             data = json.load(fh)
-        return parse_hf_config(data, name=local_path.parent.name or local_path.stem, source="local-config")
+        return parse_hf_config(
+            data, name=local_path.parent.name or local_path.stem, source="local-config"
+        )
 
     key = raw.lower()
 

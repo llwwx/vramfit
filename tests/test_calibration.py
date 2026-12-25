@@ -8,7 +8,9 @@ from vramfit.resolver import resolve_model
 
 
 def _gpu(vram_gb: float, num_gpus: int = 1) -> HardwareSpec:
-    return HardwareSpec(name=f"Ref GPU {vram_gb:g}GB", total_vram_gb=vram_gb, num_gpus=num_gpus, backend="manual")
+    return HardwareSpec(
+        name=f"Ref GPU {vram_gb:g}GB", total_vram_gb=vram_gb, num_gpus=num_gpus, backend="manual"
+    )
 
 
 def test_calibration_qwen25_7b_qlora_single_16gb() -> None:
@@ -89,12 +91,16 @@ def test_calibration_qwen25_7b_large_vocab_logits_spike() -> None:
     hw = _gpu(80.0)
     std = estimate_vram(
         arch,
-        TrainConfig(method="lora", batch_size=4, seq_len=4096, grad_checkpointing=True, chunked_ce=False),
+        TrainConfig(
+            method="lora", batch_size=4, seq_len=4096, grad_checkpointing=True, chunked_ce=False
+        ),
         hw,
     )
     liger = estimate_vram(
         arch,
-        TrainConfig(method="lora", batch_size=4, seq_len=4096, grad_checkpointing=True, chunked_ce=True),
+        TrainConfig(
+            method="lora", batch_size=4, seq_len=4096, grad_checkpointing=True, chunked_ce=True
+        ),
         hw,
     )
     # 4 * 4096 * 152064 * 4 bytes = 9.28 GiB (FP32 logits alone), ~13.92 GiB with cast/grad
@@ -134,12 +140,16 @@ def test_calibration_hyperspectral_vit_large_exact_conv2d_param_delta() -> None:
     # Keep image_size identical (224) so positional embedding count is unchanged; delta is purely Conv2d
     bd_rgb = estimate_vram(
         arch,
-        TrainConfig(method="full", batch_size=4, image_size=224, patch_size=patch, in_channels=c_old),
+        TrainConfig(
+            method="full", batch_size=4, image_size=224, patch_size=patch, in_channels=c_old
+        ),
         hw,
     )
     bd_hsi = estimate_vram(
         arch,
-        TrainConfig(method="full", batch_size=4, image_size=224, patch_size=patch, in_channels=c_new),
+        TrainConfig(
+            method="full", batch_size=4, image_size=224, patch_size=patch, in_channels=c_new
+        ),
         hw,
     )
     expected_delta = (c_new - c_old) * patch * patch * hidden

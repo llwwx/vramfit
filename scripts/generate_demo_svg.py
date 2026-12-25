@@ -235,7 +235,9 @@ def main() -> int:
     ET.fromstring(svg_content)
 
     out_path.write_text(svg_content, encoding="utf-8")
-    print(f"Generated valid SVG: {out_path} ({len(svg_content):,} bytes, {len(lines)} terminal lines)")
+    print(
+        f"Generated valid SVG: {out_path} ({len(svg_content):,} bytes, {len(lines)} terminal lines)"
+    )
     return 0
 
 

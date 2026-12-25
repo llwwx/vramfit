@@ -255,7 +255,9 @@ def test_cli_chunked_ce_hyperspectral_and_export(capsys: pytest.CaptureFixture[s
     assert rc2 == 0
     out2 = capsys.readouterr().out
     assert "Vision:" in out2
-    assert "512" in out2 and "100ch" in out2 and "patch=16" in out2 and "1,024 visual tokens" in out2
+    assert (
+        "512" in out2 and "100ch" in out2 and "patch=16" in out2 and "1,024 visual tokens" in out2
+    )
 
     # Export LLaMA-Factory with --quiet
     rc3 = main(

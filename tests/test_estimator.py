@@ -105,8 +105,12 @@ def test_dpo_variants_ref_model_and_doubled_activations() -> None:
 
     lora_bd = estimate_vram(arch, TrainConfig(method="lora", batch_size=1, seq_len=1024), hw)
     dpo_full_bd = estimate_vram(arch, TrainConfig(method="dpo", batch_size=1, seq_len=1024), hw)
-    dpo_lora_bd = estimate_vram(arch, TrainConfig(method="dpo-lora", batch_size=1, seq_len=1024), hw)
-    dpo_qlora_bd = estimate_vram(arch, TrainConfig(method="dpo-qlora", batch_size=1, seq_len=1024), hw)
+    dpo_lora_bd = estimate_vram(
+        arch, TrainConfig(method="dpo-lora", batch_size=1, seq_len=1024), hw
+    )
+    dpo_qlora_bd = estimate_vram(
+        arch, TrainConfig(method="dpo-qlora", batch_size=1, seq_len=1024), hw
+    )
 
     # Full DPO allocates a frozen reference model copy equal to base weights
     assert dpo_full_bd.ref_model_weights_gb == pytest.approx(dpo_full_bd.model_weights_gb, rel=1e-2)
@@ -166,12 +170,16 @@ def test_vlm_and_vision_models() -> None:
     vlm = resolve_model("qwen2.5-vl-7b")
     vlm_frozen = estimate_vram(
         vlm,
-        TrainConfig(method="qlora", grad_checkpointing=True, images_per_sample=1, freeze_vision=True),
+        TrainConfig(
+            method="qlora", grad_checkpointing=True, images_per_sample=1, freeze_vision=True
+        ),
         hw,
     )
     vlm_unfrozen = estimate_vram(
         vlm,
-        TrainConfig(method="qlora", grad_checkpointing=True, images_per_sample=2, freeze_vision=False),
+        TrainConfig(
+            method="qlora", grad_checkpointing=True, images_per_sample=2, freeze_vision=False
+        ),
         hw,
     )
     assert vlm_unfrozen.trainable_params > vlm_frozen.trainable_params
