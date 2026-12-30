@@ -9,6 +9,7 @@ from typing import TextIO
 
 from vramfit import __version__
 from vramfit.models import HardwareSpec, ModelArch, Suggestion, TrainConfig, VRAMBreakdown
+from vramfit.planner import BatchPlan
 
 
 def _enable_windows_ansi() -> None:
@@ -108,6 +109,7 @@ def render_json(
     breakdown: VRAMBreakdown,
     suggestions: list[Suggestion],
     export_block: dict[str, str] | None = None,
+    batch_plan: BatchPlan | None = None,
 ) -> str:
     payload: dict[str, object] = {
         "version": __version__,
@@ -117,6 +119,8 @@ def render_json(
         "breakdown": breakdown.to_dict(),
         "suggestions": [s.to_dict() for s in suggestions],
     }
+    if batch_plan is not None:
+        payload["batch_plan"] = batch_plan.to_dict()
     if export_block is not None:
         payload["export"] = export_block
     return json.dumps(payload, indent=2)
@@ -184,6 +188,7 @@ def render_report(
     use_color: bool = True,
     verbose: bool = False,
     stream: TextIO | None = None,
+    batch_plan: BatchPlan | None = None,
 ) -> str:
     """Render a crisp, readable ANSI report for terminal output."""
     st = Style(use_color)
@@ -268,6 +273,19 @@ def render_report(
     )
     lines.append(f"  {st.dim('Config:')}    {train_desc}")
     lines.append(f"  {st.dim('Hardware:')}  {gpu_desc}")
+    if batch_plan is not None:
+        if batch_plan.feasible:
+            lines.append(
+                f"  {st.dim('Batch plan:')} {config.batch_size} {'pairs' if config.is_dpo else 'samples'}/GPU x "
+                f"{config.num_gpus} {'GPU' if config.num_gpus == 1 else 'GPUs'} x "
+                f"{config.grad_accum} accumulation {'step' if config.grad_accum == 1 else 'steps'} "
+                f"= {batch_plan.target_batch}"
+            )
+        else:
+            lines.append(
+                f"  {st.dim('Batch plan:')} Target {batch_plan.target_batch} infeasible. "
+                "One sample per GPU already exceeds memory. No config exported."
+            )
     lines.append("")
 
     # Fit Badge & Headline

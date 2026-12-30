@@ -12,6 +12,22 @@
 
 </div>
 
+## 一分钟规划每次更新使用的 24 个样本
+
+用一张 16 GB 显卡微调模型时，如何保持每次优化器更新使用 24 个样本？在仓库根目录用 Python 3.10 或更新版本运行以下命令。内置模型预设和手动显存预算让这次估算可以离线完成，无需显卡。
+
+```bash
+python -m pip install .
+vramfit qwen2.5-7b -m qlora --ckpt --vram 16 --target-batch 24 --offline --no-color
+```
+
+```text
+Batch plan: 3 samples/GPU x 1 GPU x 8 accumulation steps = 24
+[ TIGHT FIT ]  15.52 GB / 16.00 GB (97.0%)  —  0.48 GB headroom (fragmentation risk)
+```
+
+这是命令的实际输出摘录。估算余量只有 0.48 GB。把预算改为 `--vram 14`，给其他进程留出 2 GB 后，方案变为每卡 2 个样本、累积 12 次。两种方案都需要实测训练峰值。
+
 ## 为什么需要 vramfit？
 
 模型权重放得下，激活却可能耗尽显存。加长序列会改变 logits 峰值，优化器分片又只影响部分开销。预约 GPU 试跑前，先逐项检查显存构成。
@@ -43,7 +59,7 @@ Estimated Peak / GPU       10.03G
   <img src="assets/demo.zh-CN.svg" width="960" alt="离线预设 · 理论估算">
 </p>
 
-两次都使用内置模型、手动指定的 16 GB 预算、批量 1、bf16 和 2048 个词元。仅第二次开启 `--ckpt`。`--fail-on-oom` 让首次超预算估算返回退出码 1。
+图中两次估算都使用内置模型、手动指定的 16 GB 预算、每卡批量 1、bf16 和 2048 个词元。仅第二次开启 `--ckpt`。`--fail-on-oom` 让首次超预算估算返回退出码 1。另见[完整终端示例](assets/terminal-demo.svg)。
 
 ## 解读结果
 
@@ -75,12 +91,40 @@ python -m vramfit qwen2.5-7b -m qlora --ckpt --vram 16 --offline --fail-on-oom -
 | `--vram` | 指定每卡预算，使不同环境的估算可以复核。 |
 | `--json` / `--fail-on-oom` | 读取 `breakdown.fit_status`。超预算时可让任务失败。 |
 
-`0` 已生成报告 · `1` 启用 `--fail-on-oom` 后估算超预算 · `2` 输入无效或无法解析模型。
+`0` 成功 · `1` 启用 `--fail-on-oom` 后估算超预算，或目标批量无法在预算内实现 · `2` 输入无效或无法解析模型。
 
 开启梯度检查点后 `breakdown` 的部分字段
 
 ```json
 {"per_gpu_gb": 10.032, "gpu_vram_gb": 16.0, "utilization_pct": 62.7, "headroom_gb": 5.968, "fit_status": "FITS COMFORTABLY"}
+```
+
+## 精确分配全局批量
+
+每卡批量 × 数据并行卡数 × 梯度累积步数 = 每次更新的总样本数。DPO 按偏好样本对计数。以下命令保持每次更新使用 24 个样本，在两张卡上分摊计算并生成 LLaMA-Factory 配置模板。
+
+```bash
+vramfit qwen2.5-7b -m qlora --ckpt --vram 16 --gpus 2 --target-batch 24 --offline --export llamafactory --json
+```
+
+报告中的 `batch_plan` 对象如下。导出的每卡批量和梯度累积步数分别为 `3` 和 `4`。
+
+```json
+{"target_batch": 24, "num_gpus": 2, "batch_size": 3, "grad_accum": 4, "feasible": true}
+```
+
+- `--target-batch` 用于单个模型，不能与 `--batch-size` 或 `--grad-accum` 并用。目标为 1 到 2,147,483,647 的整数，须能被卡数整除。
+- 规划器固定训练方法、序列长度和卡数，选出能整分目标且未超预算的最大每卡批量，包含 `TIGHT FIT`。预算按每卡总显存计算，其他任务占用的显存需自行扣除。
+- 即使每卡 1 个样本仍超预算时，`batch_plan.feasible` 为 `false`。报告保留最小批量的诊断，退出码为 `1`，不生成配置。`--export ... --quiet` 在这种情况下只写标准错误流。
+- 手动指定批量的模式保持原有 JSON 结构。采纳调整每卡批量的建议时，用建议中的两个参数替换 `--target-batch`。使用导出模板前，请确认实际进程数、训练框架选项和数据路径。
+
+Python 中可接续上文 `arch`、`config` 和 `gpu` 的定义运行以下示例。
+
+```python
+from vramfit.planner import plan_batch
+
+plan = plan_batch(arch, config, gpu, target_batch=24)
+assert plan.feasible and plan.config.effective_batch_size == 24
 ```
 
 ## 常用实战命令
@@ -125,8 +169,8 @@ vramfit mistral-7b -m lora --ckpt --gpus 2 --zero 2 --export accelerate
 
 ### 5. 任意 HuggingFace 仓库、裸参数规模与 CI 显存门禁
 ```bash
-# 任意 HuggingFace 模型（仅拉取 config.json，支持 HF_ENDPOINT 镜像）
-HF_ENDPOINT=https://hf-mirror.com vramfit Qwen/Qwen2.5-Coder-14B-Instruct --method qlora --ckpt --vram 16
+# Hugging Face 仓库（仅拉取 config.json 并缓存，可用 HF_ENDPOINT 指定镜像）
+vramfit Qwen/Qwen2.5-Coder-14B-Instruct --method qlora --ckpt --vram 16
 
 # 裸参数规模启发式估算（GQA + SwiGLU 架构缩放）
 vramfit 12b --method qlora --ckpt --seq-len 4096 --vram 16
@@ -169,10 +213,11 @@ vramfit qwen2.5-7b -m qlora --ckpt --chunked-ce --vram 16 --fail-on-oom --json
 ```bash
 git clone https://github.com/llwwx/vramfit.git
 cd vramfit
-uv sync --extra dev
+uv sync --locked --extra dev
 
 # 代码检查、单元测试、Hypothesis 属性测试与经验基准校准测试
-uv run ruff check src tests scripts
+uv run ruff check .
+uv run ruff format --check .
 uv run pytest -v
 
 # 重新生成终端演示 SVG

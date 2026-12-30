@@ -6,6 +6,7 @@ from dataclasses import replace
 
 from vramfit.estimator import estimate_vram
 from vramfit.models import HardwareSpec, ModelArch, Suggestion, TrainConfig, VRAMBreakdown
+from vramfit.planner import smaller_batch
 
 _GPU_TIERS_GB = (16, 24, 32, 40, 48, 80, 96, 141, 192)
 
@@ -52,7 +53,7 @@ def _candidate_single_switches(
                 1,
                 "Enable FlashAttention-2 / SDPA",
                 "--flash-attn",
-                "Faster training, zero quality loss; eliminates O(S^2) attention memory.",
+                "Reduces attention memory. Confirm that the device supports the selected kernel.",
                 replace(config, flash_attn=True),
             )
         )
@@ -63,7 +64,7 @@ def _candidate_single_switches(
                 2,
                 "Enable Fused / Chunked Cross-Entropy (Liger-Kernel)",
                 "--chunked-ce",
-                f"Zero accuracy loss & faster; collapses {breakdown.logits_gb:.2f} GB vocab logits spike by >85%.",
+                f"Reduces the estimated {breakdown.logits_gb:.2f} GB logits peak. Requires compatible kernels.",
                 replace(config, chunked_ce=True),
             )
         )
@@ -85,22 +86,20 @@ def _candidate_single_switches(
                 3,
                 "Enable Gradient Checkpointing",
                 "--grad-checkpointing",
-                "~25-30% slower step time, zero quality loss.",
+                "Recomputes activations during backward passes, trading time for memory.",
                 replace(config, grad_checkpointing=True),
             )
         )
 
     if config.batch_size > 1:
-        new_bs = max(1, config.batch_size // 2)
-        ratio = max(1, config.batch_size // new_bs)
-        new_ga = config.grad_accum * ratio
+        reduced = smaller_batch(config)
         candidates.append(
             (
                 4,
-                f"Halve micro batch size ({config.batch_size} -> {new_bs}) with grad accum",
-                f"--batch-size {new_bs} --grad-accum {new_ga}",
-                "Mathematically identical effective batch size; minimal speed impact.",
-                replace(config, batch_size=new_bs, grad_accum=new_ga),
+                f"Reduce micro batch size ({config.batch_size} -> {reduced.batch_size}) with grad accum",
+                f"--batch-size {reduced.batch_size} --grad-accum {reduced.grad_accum}",
+                f"Preserves {config.effective_batch_size} examples per optimizer step. More accumulation may slow training.",
+                reduced,
             )
         )
 
@@ -316,7 +315,10 @@ def _build_combined_recipe(
                 return _make_suggestion(
                     title=f"Minimum recipe: scale to {gpus}x GPUs with ZeRO-3",
                     cli_flag=" ".join(combo),
-                    impact=f"Model exceeds single {hardware.total_vram_gb:g} GB GPU even in 4-bit; requires {gpus} GPUs with ZeRO-3.",
+                    impact=(
+                        f"ZeRO-3 uses {gpus} GPUs. This changes the effective batch from "
+                        f"{config.effective_batch_size} to {multi_cfg.effective_batch_size}."
+                    ),
                     base_total=base_total,
                     new_bd=multi_bd,
                     is_combo=True,

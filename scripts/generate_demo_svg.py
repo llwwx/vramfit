@@ -15,8 +15,10 @@ from xml.sax.saxutils import escape
 
 from vramfit.advisor import advise
 from vramfit.estimator import estimate_vram
+from vramfit.hardware import detect_hardware
 from vramfit.matrix import compute_matrix, render_matrix
-from vramfit.models import HardwareSpec, TrainConfig
+from vramfit.models import TrainConfig
+from vramfit.planner import plan_batch
 from vramfit.renderer import render_report
 from vramfit.resolver import resolve_model
 
@@ -80,13 +82,7 @@ def _parse_ansi_line(line: str) -> list[tuple[str, dict[str, str]]]:
 
 
 def _build_demo_lines() -> list[str]:
-    hw = HardwareSpec(
-        name="NVIDIA GeForce RTX 4080 / 5080 (16 GB)",
-        total_vram_gb=16.0,
-        free_vram_gb=14.8,
-        num_gpus=1,
-        backend="manual",
-    )
+    hw = detect_hardware(vram_override_gb=16.0)
     utf8_stream = _Utf8Buffer()
 
     # Part 1: Hardware Fit Matrix (all categories on 16 GB GPU)
@@ -94,7 +90,7 @@ def _build_demo_lines() -> list[str]:
     matrix_out = render_matrix(matrix_report, use_color=True, show_hint=False, stream=utf8_stream)
 
     # Part 2: Single-model OOM + Advisor Prescription
-    arch = resolve_model("qwen2.5-7b")
+    arch = resolve_model("qwen2.5-7b", offline=True)
     cfg = TrainConfig(
         method="lora",
         precision="bf16",
@@ -106,7 +102,7 @@ def _build_demo_lines() -> list[str]:
         chunked_ce=False,
     )
     bd = estimate_vram(arch, cfg, hw)
-    sugs = advise(arch, cfg, hw, bd, max_suggestions=4)
+    sugs = advise(arch, cfg, hw, bd)
     report_out = render_report(
         arch,
         cfg,
@@ -118,12 +114,28 @@ def _build_demo_lines() -> list[str]:
         stream=utf8_stream,
     )
 
+    plan = plan_batch(
+        arch, TrainConfig(method="qlora", grad_checkpointing=True), hw, target_batch=24
+    )
+    plan_out = render_report(
+        arch,
+        plan.config,
+        hw,
+        plan.breakdown,
+        advise(arch, plan.config, hw, plan.breakdown),
+        use_color=True,
+        stream=utf8_stream,
+        batch_plan=plan,
+    )
     lines: list[str] = [
         "\033[1;32m$\033[0m \033[1;97mvramfit matrix --vram 16\033[0m",
         *matrix_out.splitlines(),
         "",
         "\033[1;32m$\033[0m \033[1;97mvramfit qwen2.5-7b --method lora -b 2 -s 4096 --vram 16\033[0m",
         *report_out.splitlines(),
+        "",
+        "\033[1;32m$\033[0m \033[1;97mvramfit qwen2.5-7b -m qlora --ckpt --vram 16 --target-batch 24 --offline\033[0m",
+        *plan_out.splitlines(),
     ]
     return lines
 
@@ -144,7 +156,7 @@ def render_svg(lines: list[str]) -> str:
     svg_parts: list[str] = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
         f'viewBox="0 0 {width} {height}" role="img" '
-        'aria-label="vramfit terminal demo: Hardware Fit Matrix and OOM Advisor">',
+        'aria-label="vramfit terminal demo: Hardware Fit Matrix, OOM advisor and exact batch plan">',
         "  <defs>",
         '    <linearGradient id="titlebar" x1="0" y1="0" x2="0" y2="1">',
         '      <stop offset="0%" stop-color="#1c2128"/>',
@@ -175,7 +187,7 @@ def render_svg(lines: list[str]) -> str:
         '  <circle cx="42" cy="21" r="6" fill="#ffbd2e"/>',
         '  <circle cx="62" cy="21" r="6" fill="#27c93f"/>',
         f'  <text x="{width // 2}" y="25" text-anchor="middle" class="title">'
-        "vramfit v0.1.0 — 1-second zero-download VRAM estimator &amp; OOM advisor"
+        "vramfit v0.1.0 — VRAM estimates, OOM advice and batch planning"
         "</text>",
     ]
 
@@ -234,7 +246,7 @@ def main() -> int:
     # Strict XML validation
     ET.fromstring(svg_content)
 
-    out_path.write_text(svg_content, encoding="utf-8")
+    out_path.write_text(svg_content, encoding="utf-8", newline="\n")
     print(
         f"Generated valid SVG: {out_path} ({len(svg_content):,} bytes, {len(lines)} terminal lines)"
     )

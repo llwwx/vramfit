@@ -95,8 +95,12 @@ def _export_llamafactory(arch: ModelArch, config: TrainConfig) -> tuple[str, str
     else:
         lines.append("pure_bf16: false")
 
-    if config.zero_stage > 0 or config.num_gpus > 1:
-        stage_num = config.zero_stage if config.zero_stage > 0 else 2
+    if config.num_gpus > 1:
+        lines.append(
+            f"# Launch with {config.num_gpus} data-parallel workers for an effective batch of {config.effective_batch_size}."
+        )
+    if config.zero_stage > 0:
+        stage_num = config.zero_stage
         suffix = "_offload" if config.offload_optimizer else ""
         lines.append(f"deepspeed: examples/deepspeed/ds_z{stage_num}{suffix}_config.json")
 
@@ -202,7 +206,7 @@ def _export_torchtune(arch: ModelArch, config: TrainConfig) -> tuple[str, str]:
 
     overrides: list[str] = [
         f"--config {cfg_hint}",
-        f"checkpointer.checkpoint_dir=./checkpoints/{slug}  # from {repo_id}",
+        f"checkpointer.checkpoint_dir=./checkpoints/{slug}",
         f"dtype={config.precision}",
         f"batch_size={config.batch_size}",
         f"gradient_accumulation_steps={config.grad_accum}",
@@ -244,7 +248,7 @@ def _export_torchtune(arch: ModelArch, config: TrainConfig) -> tuple[str, str]:
         overrides.append("optimizer_in_bwd=True")
 
     formatted = f"{prefix} \\\n  " + " \\\n  ".join(overrides)
-    return f"TorchTune CLI ({recipe})", formatted
+    return f"TorchTune CLI ({recipe}, {repo_id})", formatted
 
 
 def _export_accelerate(arch: ModelArch, config: TrainConfig) -> tuple[str, str]:

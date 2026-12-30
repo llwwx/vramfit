@@ -1,11 +1,11 @@
 # `vramfit` Architecture
 
-`vramfit` is a sub-150ms, zero-download, zero-dependency Python CLI tool that analytically estimates peak GPU VRAM usage for LLM, VLM, and Vision/Remote-Sensing fine-tuning (Full FT, LoRA, QLoRA, DPO), renders an instant **Hardware Fit Matrix** across model scales, prescribes actionable OOM fixes, and exports ready-to-run training configs/commands.
+`vramfit` is a Python CLI with no third-party runtime dependencies that analytically estimates peak GPU VRAM usage for LLM, VLM, and Vision/Remote-Sensing fine-tuning (Full FT, LoRA, QLoRA, DPO), renders an instant **Hardware Fit Matrix** across model scales, prescribes actionable OOM fixes, and exports ready-to-run training configs/commands.
 
 ## Design Goals
 
 1. **Instant Startup (<150ms)**: Zero third-party runtime dependencies—strictly Python 3.10+ standard library. No `torch`, `transformers`, `safetensors`, or `rich` imports at runtime.
-2. **Zero Weight Downloads**: Model architecture is resolved purely from 27 built-in presets, empirical Transformer scaling heuristics (e.g., `7b`, `350m`), local `config.json` files, or a lightweight 2.5s-timeout fetch of HuggingFace Hub `config.json` cached under `~/.cache/vramfit/configs/`.
+2. **Zero Weight Downloads**: Model architecture is resolved purely from 29 built-in presets, empirical Transformer scaling heuristics (e.g., `7b`, `350m`), local `config.json` files, or a lightweight 2.5s-timeout fetch of HuggingFace Hub `config.json` cached under `~/.cache/vramfit/configs/`.
 3. **Physically Grounded Math**: Goes beyond naive `bytes * params` heuristics by modeling:
    - Exact GQA attention + SwiGLU / standard MLP parameter and LoRA adapter counts.
    - Real-world 4-bit NF4 quantization behavior (quantizing Transformer linear weights to ~0.56 bytes/param while keeping embeddings, `lm_head`, and layer norms in `bf16`/`fp16`).
@@ -25,8 +25,9 @@ src/vramfit/
 ├── __init__.py    # Package metadata (__version__)
 ├── models.py      # Dataclasses: VisionConfig, ModelArch, TrainConfig, HardwareSpec, VRAMBreakdown, Suggestion
 ├── hardware.py    # Local GPU auto-detection (nvidia-smi, macOS sysctl, rocm-smi) + manual --vram override
-├── resolver.py    # 3-tier zero-download model resolver (27 presets -> param heuristics -> local/HF Hub config.json + disk cache)
+├── resolver.py    # 3-tier zero-download model resolver (29 presets -> param heuristics -> local/HF Hub config.json + disk cache)
 ├── estimator.py   # Core analytical VRAM math engine (weights, ref, adapters, grads, opt, activations, logits, hyperspectral vision, overhead)
+├── planner.py     # Exact effective batch planning and smaller per-device batch choices
 ├── advisor.py     # Counterfactual OOM prescription engine (incl. --chunked-ce priority & combined recipe builder)
 ├── matrix.py      # Hardware Fit Matrix board + binary-search max safe context length & JSON output
 ├── exporter.py    # Ready-to-run training config/command exporter (llamafactory, trl, torchtune, accelerate)
@@ -44,7 +45,7 @@ CLI Args (cli.py)
    │
    └──> Single-Model Mode (`vramfit <model> [flags]`)
            ├──> HardwareSpec (hardware.py)
-           ├──> ModelArch    (resolver.py: 27 presets -> param regex -> local/HF Hub config.json cache)
+           ├──> ModelArch    (resolver.py: 29 presets -> param regex -> local/HF Hub config.json cache)
            └──> TrainConfig  (method, precision, opt, bs, seq, ckpt, fa2, chunked_ce, vision overrides, zero)
                    │
                    ▼
@@ -55,6 +56,14 @@ CLI Args (cli.py)
                    ▼
            Terminal ANSI Report / Export Block / JSON (renderer.py)
 ```
+
+## Exact batch planning
+
+`--target-batch N` runs between model resolution and reporting. For `G` data-parallel devices, each device must contribute `N / G` examples per optimizer update. The division must be exact. DPO counts preference pairs here and still models both sequences in the estimator.
+
+`plan_batch` enumerates the divisors of `N / G` in descending order and reuses `estimate_vram` for each candidate. It accepts the first candidate with an unrounded fit decision of `FITS COMFORTABLY` or `TIGHT FIT`. The device count, sharding stage, architecture and training method are fixed. This search checks at most 46,340 candidate factors for the largest supported target of 2,147,483,647. Only divisors require memory estimates.
+
+The chosen `TrainConfig` drives reporting, advice and export. An infeasible request exposes the estimate for a micro-batch of one, with `batch_plan.feasible` false and no export. In ordinary manual mode the JSON shape stays unchanged.
 
 ## Analytical Memory Equations
 

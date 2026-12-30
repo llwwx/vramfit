@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 from vramfit.models import HardwareSpec, ModelArch, TrainConfig, VRAMBreakdown
 
 BYTES_PER_GB = float(1024**3)  # Binary GiB (matches nvidia-smi MiB / 1024)
@@ -592,7 +594,11 @@ def estimate_vram(
     total_gb = per_gpu_gb
 
     gpu_vram = hardware.total_vram_gb
-    utilization_pct = (per_gpu_gb / gpu_vram) * 100.0 if gpu_vram > 0 else 999.0
+    if not math.isfinite(gpu_vram) or gpu_vram <= 0:
+        raise ValueError("GPU capacity must be a finite positive number of GB.")
+    utilization_pct = (per_gpu_gb / gpu_vram) * 100.0
+    if not math.isfinite(utilization_pct):
+        raise ValueError("Estimated memory utilization exceeds the numeric range.")
     headroom_gb = gpu_vram - per_gpu_gb
 
     if per_gpu_gb > gpu_vram:

@@ -110,6 +110,11 @@ class TrainConfig:
     freeze_vision: bool = True
 
     @property
+    def effective_batch_size(self) -> int:
+        """Global training examples per optimizer step (preference pairs for DPO)."""
+        return self.batch_size * self.grad_accum * self.num_gpus
+
+    @property
     def effective_image_size(self) -> int | None:
         return self.image_size if self.image_size is not None else self.image_resolution
 

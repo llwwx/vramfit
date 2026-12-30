@@ -15,6 +15,7 @@ from vramfit.exporter import SUPPORTED_FORMATS, export_command, render_export_bl
 from vramfit.hardware import detect_hardware
 from vramfit.matrix import compute_matrix, render_matrix, render_matrix_json
 from vramfit.models import TrainConfig
+from vramfit.planner import plan_batch, validate_batch_target
 from vramfit.renderer import render_json, render_presets_table, render_report, should_use_color
 from vramfit.resolver import list_presets, resolve_model
 
@@ -38,6 +39,7 @@ def build_parser() -> argparse.ArgumentParser:
             "  vramfit                                                    # Instant Hardware Fit Matrix\n"
             "  vramfit matrix --vram 24 --category llm                    # Fit Matrix for a 24 GB GPU\n"
             "  vramfit qwen2.5-7b --method qlora --grad-checkpointing     # Detailed breakdown\n"
+            "  vramfit qwen2.5-7b -m qlora --ckpt --vram 16 --target-batch 24 --offline\n"
             "  vramfit qwen2.5-7b --method lora -b 4 -s 4096 --chunked-ce # With Liger-Kernel CE\n"
             "  vramfit vit-large --image-size 512 --patch-size 16 --in-channels 100 -b 8\n"
             "  vramfit qwen2.5-7b -m qlora --ckpt --chunked-ce --export llamafactory\n"
@@ -102,7 +104,6 @@ def build_parser() -> argparse.ArgumentParser:
         "-b",
         "--batch-size",
         type=int,
-        default=1,
         help="Per-GPU micro batch size (default: 1).",
     )
     train_group.add_argument(
@@ -115,8 +116,16 @@ def build_parser() -> argparse.ArgumentParser:
     train_group.add_argument(
         "--grad-accum",
         type=int,
-        default=1,
         help="Gradient accumulation steps (default: 1).",
+    )
+    train_group.add_argument(
+        "--target-batch",
+        type=int,
+        metavar="N",
+        help=(
+            "Plan an exact global batch for one model. Choose the largest per-GPU batch "
+            "that fits, including tight fits. Replaces --batch-size and --grad-accum."
+        ),
     )
     train_group.add_argument(
         "-c",
@@ -304,6 +313,28 @@ def _validate_common_args(args: argparse.Namespace) -> str | None:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    try:
+        return _run(args)
+    except (ValueError, OverflowError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+
+def _run(args: argparse.Namespace) -> int:
+    if args.target_batch is not None:
+        if (
+            args.list_presets
+            or args.detect_gpu
+            or not args.model
+            or args.model.strip().lower() == "matrix"
+        ):
+            raise ValueError("--target-batch requires a single model.")
+        if args.batch_size is not None or args.grad_accum is not None:
+            raise ValueError("--target-batch cannot be combined with --batch-size or --grad-accum.")
+    if args.batch_size is None:
+        args.batch_size = 1
+    if args.grad_accum is None:
+        args.grad_accum = 1
     use_color = should_use_color(no_color_flag=args.no_color)
 
     if args.list_presets:
@@ -364,12 +395,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     # Single-model detailed breakdown mode
     try:
         hw = detect_hardware(vram_override_gb=args.vram, num_gpus_override=args.gpus)
+        num_gpus = args.gpus if args.gpus is not None else (hw.num_gpus if args.zero > 0 else 1)
+        if args.target_batch is not None:
+            validate_batch_target(args.target_batch, num_gpus)
         arch = resolve_model(args.model, offline=args.offline)
-    except (ValueError, RuntimeError, OSError, json.JSONDecodeError, UnicodeDecodeError) as exc:
+    except (RuntimeError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-
-    num_gpus = args.gpus if args.gpus is not None else (hw.num_gpus if args.zero > 0 else 1)
 
     config = TrainConfig(
         method=args.method,
@@ -394,12 +426,31 @@ def main(argv: Sequence[str] | None = None) -> int:
         freeze_vision=not args.train_vision,
     )
 
-    breakdown = estimate_vram(arch, config, hw)
+    batch_plan = None
+    if args.target_batch is not None:
+        batch_plan = plan_batch(arch, config, hw, args.target_batch)
+        config, breakdown = batch_plan.config, batch_plan.breakdown
+    else:
+        breakdown = estimate_vram(arch, config, hw)
+    infeasible = batch_plan is not None and not batch_plan.feasible
+    if infeasible and args.export and args.quiet and not args.json_output:
+        print("error: no batch fits the GPU budget. No config exported.", file=sys.stderr)
+        return 1
     suggestions = advise(arch, config, hw, breakdown)
-    exported = export_command(args.export, arch, config) if args.export else None
+    exported = export_command(args.export, arch, config) if args.export and not infeasible else None
 
     if args.json_output:
-        print(render_json(arch, config, hw, breakdown, suggestions, export_block=exported))
+        print(
+            render_json(
+                arch,
+                config,
+                hw,
+                breakdown,
+                suggestions,
+                export_block=exported,
+                batch_plan=batch_plan,
+            )
+        )
     elif args.quiet and exported is not None:
         print(render_export_block(exported, use_color=False, quiet=True))
     else:
@@ -412,12 +463,13 @@ def main(argv: Sequence[str] | None = None) -> int:
                 suggestions,
                 use_color=use_color,
                 verbose=args.verbose,
+                batch_plan=batch_plan,
             )
         )
         if exported is not None:
             print(render_export_block(exported, use_color=use_color, quiet=False))
 
-    if args.fail_on_oom and breakdown.fit_status == "OOM":
+    if infeasible or (args.fail_on_oom and breakdown.fit_status == "OOM"):
         return 1
     return 0
 

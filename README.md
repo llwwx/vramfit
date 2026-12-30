@@ -12,6 +12,22 @@
 
 </div>
 
+## Plan 24 examples per update in one minute
+
+How do you keep 24 training examples per optimizer update on one 16 GB GPU? From this checkout with Python 3.10 or newer, run the commands below. The built-in preset and manual budget let you estimate offline without a GPU.
+
+```bash
+python -m pip install .
+vramfit qwen2.5-7b -m qlora --ckpt --vram 16 --target-batch 24 --offline --no-color
+```
+
+```text
+Batch plan: 3 samples/GPU x 1 GPU x 8 accumulation steps = 24
+[ TIGHT FIT ]  15.52 GB / 16.00 GB (97.0%)  —  0.48 GB headroom (fragmentation risk)
+```
+
+This output excerpt leaves only 0.48 GB of estimated headroom. Use `--vram 14` to reserve 2 GB for other processes. The plan becomes 2 samples per GPU with 12 accumulation steps. Measure a real training step before relying on either estimate.
+
 ## Why vramfit?
 
 Weights can fit while activations exhaust the device. A long sequence changes the logits peak. A sharded optimizer changes only some terms. Inspect the component breakdown before reserving a GPU for a trial.
@@ -43,7 +59,7 @@ Actual output excerpt from the first command. These are analytical estimates, no
   <img src="assets/demo.svg" width="960" alt="Offline preset · analytical estimates">
 </p>
 
-Both runs use the built-in model, a manual 16 GB budget, batch size 1, bf16 and 2048 tokens. Only the second enables `--ckpt`. `--fail-on-oom` turns the first estimate into exit code 1.
+Both runs in the figure use the built-in model, a manual 16 GB budget, batch size 1, bf16 and 2048 tokens. Only the second enables `--ckpt`. `--fail-on-oom` turns the first estimate into exit code 1. See the [full terminal example](assets/terminal-demo.svg).
 
 ## Reading the result
 
@@ -75,12 +91,40 @@ python -m vramfit qwen2.5-7b -m qlora --ckpt --vram 16 --offline --fail-on-oom -
 | `--vram` | Set an explicit per-device budget for reproducible estimates. |
 | `--json` / `--fail-on-oom` | Read `breakdown.fit_status` and make the OOM estimate fail a job. |
 
-`0` report produced · `1` OOM estimate with `--fail-on-oom` · `2` invalid input or unresolved model.
+`0` success · `1` OOM with `--fail-on-oom` or no feasible batch plan · `2` invalid input or unresolved model.
 
 Selected fields from `breakdown` with checkpointing enabled
 
 ```json
 {"per_gpu_gb": 10.032, "gpu_vram_gb": 16.0, "utilization_pct": 62.7, "headroom_gb": 5.968, "fit_status": "FITS COMFORTABLY"}
+```
+
+## Split a global batch exactly
+
+Multiply samples per device by data-parallel devices and gradient accumulation steps to get the global batch. DPO counts preference pairs. This example keeps 24 examples per update across two devices and exports a LLaMA-Factory configuration template.
+
+```bash
+vramfit qwen2.5-7b -m qlora --ckpt --vram 16 --gpus 2 --target-batch 24 --offline --export llamafactory --json
+```
+
+The `batch_plan` object below gives the same per-device batch and accumulation count as the export.
+
+```json
+{"target_batch": 24, "num_gpus": 2, "batch_size": 3, "grad_accum": 4, "feasible": true}
+```
+
+- `--target-batch` takes a single model and cannot be combined with `--batch-size` or `--grad-accum`. The integer target must be between 1 and 2,147,483,647 and divisible by the number of devices.
+- The planner holds the training method, sequence length and device count fixed. It chooses the largest exact per-device batch within budget, including `TIGHT FIT`. The budget uses total per-device memory. Deduct memory used by other jobs yourself.
+- If one sample per device already exceeds memory, `batch_plan.feasible` is `false`. The report shows the minimum-batch diagnosis, exits with code `1` and omits the export. In this case `--export ... --quiet` writes only to stderr.
+- Manual mode keeps the original JSON layout. To use a manual batch recommendation, replace `--target-batch` with both suggested flags. Check the number of worker processes, framework options and data paths before using export templates.
+
+In Python, reuse `arch`, `config` and `gpu` from the previous example.
+
+```python
+from vramfit.planner import plan_batch
+
+plan = plan_batch(arch, config, gpu, target_batch=24)
+assert plan.feasible and plan.config.effective_batch_size == 24
 ```
 
 ## Real-World Recipes
@@ -125,7 +169,7 @@ vramfit mistral-7b -m lora --ckpt --gpus 2 --zero 2 --export accelerate
 
 ### 5. Any HuggingFace Repo, Raw Parameter Size, or CI Gate
 ```bash
-# Any HuggingFace config.json (zero weight downloads, cached locally)
+# Fetch and cache only config.json. Set HF_ENDPOINT to choose an alternate endpoint.
 vramfit Qwen/Qwen2.5-Coder-14B-Instruct --method qlora --ckpt --vram 16
 
 # Raw parameter count heuristic (GQA SwiGLU scaling)
@@ -169,10 +213,11 @@ Run `vramfit --list-presets` to inspect all 29 built-in models:
 ```bash
 git clone https://github.com/llwwx/vramfit.git
 cd vramfit
-uv sync --extra dev
+uv sync --locked --extra dev
 
 # Lint, unit tests, Hypothesis property tests, and empirical calibration suite
-uv run ruff check src tests scripts
+uv run ruff check .
+uv run ruff format --check .
 uv run pytest -v
 
 # Regenerate the terminal demo SVG
