@@ -1,16 +1,10 @@
-<div align="center">
-
-<img src="assets/banner.svg" width="960" alt="vramfit · How much headroom does checkpointing buy?">
-
-**Estimate per-GPU training memory, compare options and reject over-budget configurations in CI.**
-
-<img src="assets/badges.svg" height="22" alt="vramfit 0.1.0 · Python · stdlib · Ruff">
+<img src="assets/banner.svg" alt="vramfit · Plan a batch before reserving a GPU" width="100%">
 
 **English** · [简体中文](README.zh-CN.md) · [CI](https://github.com/llwwx/vramfit/actions/workflows/ci.yml) · [License](LICENSE)
 
-[Why vramfit?](#why-vramfit) · [Quick start](#quick-start) · [Reading the result](#reading-the-result) · [Input, output and exit codes](#input-output-and-exit-codes) · [Release checks](#release-checks)
+**Estimate training memory per GPU offline, compare checkpointing and split a target batch across devices and accumulation steps.**
 
-</div>
+[One-minute plan](#plan-24-examples-per-update-in-one-minute) · [Why vramfit?](#why-vramfit) · [Quick start](#quick-start) · [Reading the result](#reading-the-result) · [Input, output and exit codes](#input-output-and-exit-codes) · [Release checks](#release-checks)
 
 ## Plan 24 examples per update in one minute
 
@@ -26,15 +20,20 @@ Batch plan: 3 samples/GPU x 1 GPU x 8 accumulation steps = 24
 [ TIGHT FIT ]  15.52 GB / 16.00 GB (97.0%)  —  0.48 GB headroom (fragmentation risk)
 ```
 
+<img src="assets/concept.svg" alt="One GPU, 24 samples per update. A 16 GB budget yields 3 × 8 with 0.48 GB estimated headroom. At 14 GB the plan changes to 2 × 12." width="100%">
+
 This output excerpt leaves only 0.48 GB of estimated headroom. Use `--vram 14` to reserve 2 GB for other processes. The plan becomes 2 samples per GPU with 12 accumulation steps. Measure a real training step before relying on either estimate.
+
 
 ## Why vramfit?
 
 Weights can fit while activations exhaust the device. A long sequence changes the logits peak. A sharded optimizer changes only some terms. Inspect the component breakdown before reserving a GPU for a trial.
 
-<p align="center">
-  <img src="assets/concept.svg" width="960" alt="The same 16 GB budget, two activation estimates">
-</p>
+| Decision | What to inspect |
+| --- | --- |
+| Keep a fixed number of examples per update | Compare device count, microbatch size and accumulation in the [batch plan](#split-a-global-batch-exactly). |
+| Explain why a configuration runs out of memory | Start with the activation and logits terms in the [memory model](#analytical-memory-model). |
+| Choose another starting point | Compare options from the [built-in presets](#built-in-presets-29-models). |
 
 ## Quick start
 
@@ -53,11 +52,9 @@ vramfit matrix --vram 24 --category llm --offline
 [ FITS COMFORTABLY ]  10.03 GB / 16.00 GB (62.7%)  —  5.97 GB headroom
 Estimated Peak / GPU       10.03G
 ```
-Actual output excerpt from the first command. These are analytical estimates, not measured GPU peaks.
+The excerpt shows the first command’s analytical estimate. Confirm it with a measured GPU peak before scaling up.
 
-<p align="center">
-  <img src="assets/demo.svg" width="960" alt="Offline preset · analytical estimates">
-</p>
+<img src="assets/demo.svg" alt="The estimated peak falls from 17.72 to 10.03 GB when gradient checkpointing is enabled at batch size 1." width="100%">
 
 Both runs in the figure use the built-in model, a manual 16 GB budget, batch size 1, bf16 and 2048 tokens. Only the second enables `--ckpt`. `--fail-on-oom` turns the first estimate into exit code 1. See the [full terminal example](assets/terminal-demo.svg).
 
@@ -235,6 +232,8 @@ Report model config, complete command, software/hardware versions, measured peak
 [Report an issue](https://github.com/llwwx/vramfit/issues) · [MIT License](LICENSE)
 
 ## Release checks
+
+<img src="assets/badges.svg" height="22" alt="vramfit 0.1.0 · Python · stdlib · Ruff">
 
 Run from a fresh checkout in an isolated environment. See the [workflow](.github/workflows/ci.yml) for the full platform matrix.
 

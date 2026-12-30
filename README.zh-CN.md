@@ -1,16 +1,10 @@
-<div align="center">
-
-<img src="assets/banner.zh-CN.svg" width="960" alt="vramfit · 梯度检查点能腾出多少显存？">
-
-**估算每卡训练显存，比较配置，并在 CI 中拦截超预算方案。**
-
-<img src="assets/badges.zh-CN.svg" height="22" alt="vramfit 0.1.0 · Python · 标准库 · Ruff">
+<img src="assets/banner.zh-CN.svg" alt="vramfit · 预约显卡前，先算清批量和显存" width="100%">
 
 [English](README.md) · **简体中文** · [CI](https://github.com/llwwx/vramfit/actions/workflows/ci.yml) · [许可](LICENSE)
 
-[为什么需要 vramfit？](#为什么需要-vramfit) · [快速上手](#快速上手) · [解读结果](#解读结果) · [输入、输出与退出码](#输入输出与退出码) · [发布前验证](#发布前验证)
+**离线估算单卡训练显存，比较梯度检查点的影响，把目标批量精确分配到显卡与累积步。**
 
-</div>
+[一分钟规划](#一分钟规划每次更新使用的-24-个样本) · [为什么需要 vramfit？](#为什么需要-vramfit) · [快速上手](#快速上手) · [解读结果](#解读结果) · [输入、输出与退出码](#输入输出与退出码) · [发布前验证](#发布前验证)
 
 ## 一分钟规划每次更新使用的 24 个样本
 
@@ -26,15 +20,20 @@ Batch plan: 3 samples/GPU x 1 GPU x 8 accumulation steps = 24
 [ TIGHT FIT ]  15.52 GB / 16.00 GB (97.0%)  —  0.48 GB headroom (fragmentation risk)
 ```
 
+<img src="assets/concept.zh-CN.svg" alt="单卡每次更新 24 个样本，16 GB 预算下按 3 × 8 组织，估算余量为 0.48 GB。预算改为 14 GB 后得到 2 × 12。" width="100%">
+
 这是命令的实际输出摘录。估算余量只有 0.48 GB。把预算改为 `--vram 14`，给其他进程留出 2 GB 后，方案变为每卡 2 个样本、累积 12 次。两种方案都需要实测训练峰值。
+
 
 ## 为什么需要 vramfit？
 
 模型权重放得下，激活却可能耗尽显存。加长序列会改变 logits 峰值，优化器分片又只影响部分开销。预约 GPU 试跑前，先逐项检查显存构成。
 
-<p align="center">
-  <img src="assets/concept.zh-CN.svg" width="960" alt="显存预算同为 16 GB，激活开销却不同">
-</p>
+| 需要做的决定 | 查看依据 |
+| --- | --- |
+| 保持每次更新的样本量 | 在[批量规划](#精确分配全局批量)中对照卡数、单卡批量和累积步数。 |
+| 解释显存为什么不足 | 先看[显存模型](#解析显存建模概览)中的激活和 logits 两项。 |
+| 尝试其他起点 | 从[内置预设](#内置预设模型29-个)中挑选模型比较。 |
 
 ## 快速上手
 
@@ -53,11 +52,9 @@ vramfit matrix --vram 24 --category llm --offline
 [ FITS COMFORTABLY ]  10.03 GB / 16.00 GB (62.7%)  —  5.97 GB headroom
 Estimated Peak / GPU       10.03G
 ```
-第一条指令的实际输出摘录；这是估算值，不代表实测训练峰值。
+以上是第一条指令的实际输出摘录。扩大训练规模前，请用显存峰值实测结果核对估算。
 
-<p align="center">
-  <img src="assets/demo.zh-CN.svg" width="960" alt="离线预设 · 理论估算">
-</p>
+<img src="assets/demo.zh-CN.svg" alt="单卡批量为 1 时，打开梯度检查点将估算峰值从 17.72 GB 降至 10.03 GB。" width="100%">
 
 图中两次估算都使用内置模型、手动指定的 16 GB 预算、每卡批量 1、bf16 和 2048 个词元。仅第二次开启 `--ckpt`。`--fail-on-oom` 让首次超预算估算返回退出码 1。另见[完整终端示例](assets/terminal-demo.svg)。
 
@@ -235,6 +232,8 @@ uv run python scripts/generate_demo_svg.py
 [提交问题](https://github.com/llwwx/vramfit/issues) · [MIT 许可证](LICENSE)
 
 ## 发布前验证
+
+<img src="assets/badges.zh-CN.svg" height="22" alt="vramfit 0.1.0 · Python · 标准库 · Ruff">
 
 在独立环境中，从干净的仓库根目录运行。完整平台组合见 [CI 配置](.github/workflows/ci.yml)。
 

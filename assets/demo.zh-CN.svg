@@ -1,32 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="364" viewBox="0 0 960 364" xml:lang="zh-CN" role="img" aria-labelledby="title">
-<title id="title">vramfit · 离线预设 · 理论估算</title>
-<defs>
-<linearGradient id="base" x1="0" y1="0" x2="1" y2="1">
-<stop stop-color="#101d31"/><stop offset="1" stop-color="#0a1221"/>
-</linearGradient>
-<radialGradient id="light" cx="0.75" cy="0.25" r="0.8">
-<stop stop-color="#b5e77b" stop-opacity=".13"/><stop offset="1" stop-color="#b5e77b" stop-opacity="0"/>
-</radialGradient>
-</defs>
-<rect x="0.5" y="0.5" width="959" height="363" rx="18" fill="url(#base)" stroke="#314257"/>
-<rect x="1" y="1" width="958" height="362" rx="18" fill="url(#light)" stroke="none"/>
-<rect x="19" y="17" width="922" height="329" rx="12" fill="#080f1b" stroke="#314257"/>
-<circle cx="42" cy="40" r="5" fill="#ff917d" stroke="none"/>
-<circle cx="60" cy="40" r="5" fill="#f5ce7b" stroke="none"/>
-<circle cx="78" cy="40" r="5" fill="#5dd9ab" stroke="none"/>
-<text x="107" y="45" font-family="Segoe UI, Arial, PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="15" fill="#aec3db" text-anchor="start" font-weight="650">离线预设 · 理论估算</text>
-<text x="918" y="45" font-family="Segoe UI, Arial, PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="14" fill="#b5e77b" text-anchor="end" font-weight="650">终端输出节选</text>
-<path d="M20 61H940" fill="none" stroke="#314257" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
-<g xml:space="preserve">
-<text x="42" y="96" font-family="Consolas, Liberation Mono, Menlo, DejaVu Sans Mono, Microsoft YaHei, monospace" font-size="15.42" fill="#b5e77b" text-anchor="start" font-weight="650">$ vramfit qwen2.5-7b -m qlora --vram 16 --offline --no-color --fail-on-oom</text>
-<rect x="814" y="76" width="104" height="27" rx="6" fill="#ffad86" stroke="none" fill-opacity=".13"/>
-<text x="866" y="95" font-family="Consolas, Liberation Mono, Menlo, DejaVu Sans Mono, Microsoft YaHei, monospace" font-size="15" fill="#ffad86" text-anchor="middle" font-weight="650">退出码 1</text>
-<text x="42" y="130" font-family="Consolas, Liberation Mono, Menlo, DejaVu Sans Mono, Microsoft YaHei, monospace" font-size="17" fill="#f5f8ff" text-anchor="start" font-weight="400">  [ OOM ]  17.72 GB / 16.00 GB (110.8%)  —  +1.72 GB over limit</text>
-<text x="42" y="164" font-family="Consolas, Liberation Mono, Menlo, DejaVu Sans Mono, Microsoft YaHei, monospace" font-size="17" fill="#f5f8ff" text-anchor="start" font-weight="400">  Activations                 8.49G    47.9%   ███████████</text>
-<text x="42" y="208" font-family="Consolas, Liberation Mono, Menlo, DejaVu Sans Mono, Microsoft YaHei, monospace" font-size="14.09" fill="#b5e77b" text-anchor="start" font-weight="650">$ vramfit qwen2.5-7b -m qlora --ckpt --vram 16 --offline --no-color --fail-on-oom</text>
-<rect x="814" y="188" width="104" height="27" rx="6" fill="#68e4bb" stroke="none" fill-opacity=".13"/>
-<text x="866" y="207" font-family="Consolas, Liberation Mono, Menlo, DejaVu Sans Mono, Microsoft YaHei, monospace" font-size="15" fill="#68e4bb" text-anchor="middle" font-weight="650">退出码 0</text>
-<text x="42" y="242" font-family="Consolas, Liberation Mono, Menlo, DejaVu Sans Mono, Microsoft YaHei, monospace" font-size="17" fill="#f5f8ff" text-anchor="start" font-weight="400">  [ FITS COMFORTABLY ]  10.03 GB / 16.00 GB (62.7%)  —  5.97 GB headroom</text>
-<text x="42" y="276" font-family="Consolas, Liberation Mono, Menlo, DejaVu Sans Mono, Microsoft YaHei, monospace" font-size="17" fill="#f5f8ff" text-anchor="start" font-weight="400">  Activations                 1.27G    12.7%   ███</text>
-</g>
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="364" xml:lang="zh-CN" viewBox="0 0 1200 455" role="img" aria-labelledby="title desc">
+<title id="title">vramfit</title>
+<desc id="desc">两次命令行实录</desc>
+<rect x="0.00" y="0.00" width="1200.00" height="455.00" rx="0" fill="#101c26" stroke="none" stroke-width="1" />
+<text x="38.0" y="50.0" fill="#f8f4e9" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', 'DejaVu Sans Mono', 'Microsoft YaHei', monospace" font-size="23.00" font-weight="630" text-anchor="start" letter-spacing="0" xml:space="preserve" >vramfit  /  终端输出摘录</text>
+<text x="1160.0" y="50.0" fill="#b4c7c9" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', 'DejaVu Sans Mono', 'Microsoft YaHei', monospace" font-size="19.00" font-weight="590" text-anchor="end" letter-spacing="0" xml:space="preserve" >bf16   /   2048 tokens</text>
+<path d="M38.00 75.00 L1162.00 75.00" fill="none" stroke="#48646b" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<text x="40.0" y="112.0" fill="#b4c7c9" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="21.00" font-weight="550" text-anchor="start" letter-spacing="0" xml:space="preserve" >关闭梯度检查点</text>
+<text x="1160.0" y="112.0" fill="#ffad84" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', 'DejaVu Sans Mono', 'Microsoft YaHei', monospace" font-size="19.00" font-weight="600" text-anchor="end" letter-spacing="0" xml:space="preserve" >exit 1</text>
+<text x="40.0" y="150.0" fill="#f8f4e9" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', 'DejaVu Sans Mono', 'Microsoft YaHei', monospace" font-size="20.00" font-weight="630" text-anchor="start" letter-spacing="0" xml:space="preserve" >$ vramfit qwen2.5-7b -m qlora --vram 16 --offline --fail-on-oom --no-color</text>
+<text x="64.0" y="191.0" fill="#ffad84" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', 'DejaVu Sans Mono', 'Microsoft YaHei', monospace" font-size="21.00" font-weight="530" text-anchor="start" letter-spacing="0" xml:space="preserve" >[ OOM ]  17.72 GB / 16.00 GB (110.8%)  —  +1.72 GB over limit</text>
+<text x="64.0" y="226.0" fill="#f8f4e9" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', 'DejaVu Sans Mono', 'Microsoft YaHei', monospace" font-size="21.00" font-weight="530" text-anchor="start" letter-spacing="0" xml:space="preserve" >Activations                 8.49G    47.9%   ███████████</text>
+<path d="M39.00 257.00 L1160.00 257.00" fill="none" stroke="#40565e" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<text x="40.0" y="295.0" fill="#b4c7c9" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="21.00" font-weight="550" text-anchor="start" letter-spacing="0" xml:space="preserve" >开启梯度检查点</text>
+<text x="1160.0" y="295.0" fill="#a8efbc" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', 'DejaVu Sans Mono', 'Microsoft YaHei', monospace" font-size="19.00" font-weight="600" text-anchor="end" letter-spacing="0" xml:space="preserve" >exit 0</text>
+<text x="40.0" y="333.0" fill="#f8f4e9" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', 'DejaVu Sans Mono', 'Microsoft YaHei', monospace" font-size="20.00" font-weight="630" text-anchor="start" letter-spacing="0" xml:space="preserve" >$ vramfit qwen2.5-7b -m qlora --ckpt --vram 16 --offline --no-color</text>
+<text x="64.0" y="374.0" fill="#a8efbc" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', 'DejaVu Sans Mono', 'Microsoft YaHei', monospace" font-size="21.00" font-weight="530" text-anchor="start" letter-spacing="0" xml:space="preserve" >[ FITS COMFORTABLY ]  10.03 GB / 16.00 GB (62.7%)  —  5.97 GB headroom</text>
+<text x="64.0" y="409.0" fill="#f8f4e9" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', 'DejaVu Sans Mono', 'Microsoft YaHei', monospace" font-size="21.00" font-weight="530" text-anchor="start" letter-spacing="0" xml:space="preserve" >Activations                 1.27G    12.7%   ███</text>
 </svg>
